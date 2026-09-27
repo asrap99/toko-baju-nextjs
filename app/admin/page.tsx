@@ -15,18 +15,26 @@ export default async function AdminDashboard() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  // Ambil daftar produk untuk ditampilkan di tabel Admin
   const { data: products } = await supabase.from('products').select('*').order('id', { ascending: false })
 
-  // --- SERVER ACTION: TAMBAH PRODUK & UPLOAD GAMBAR ---
+  // --- SERVER ACTION: TAMBAH PRODUK ---
   async function tambahProduk(formData: FormData) {
-    'use server' 
+    'use server'
     const nama = formData.get('nama') as string
     const deskripsi = formData.get('deskripsi') as string
     const harga = parseInt(formData.get('harga') as string)
     const stok = parseInt(formData.get('stok') as string)
-    const fileGambar = formData.get('gambar') as File // Mengambil file gambar
+    
+    // Memecah teks input (pisahkan koma) menjadi Array
+    const rawWarna = formData.get('warna') as string
+    const warnaArray = rawWarna ? rawWarna.split(',').map(w => w.trim()).filter(Boolean) : []
+    
+    const rawUkuran = formData.get('ukuran') as string
+    const ukuranArray = rawUkuran ? rawUkuran.split(',').map(u => u.trim().toUpperCase()).filter(Boolean) : []
 
+    // Mengambil SEMUA file yang diupload (Multiple files)
+    const files = formData.getAll('gambar') as File[]
+    
     const cookieStoreAction = await cookies()
     const supabaseAction = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -34,34 +42,37 @@ export default async function AdminDashboard() {
       { cookies: { get(name: string) { return cookieStoreAction.get(name)?.value } } }
     )
 
-    let gambar_url = ''
+    let uploadedUrls: string[] = []
 
-    // 1. Proses Upload Gambar jika ada file yang dipilih
-    if (fileGambar && fileGambar.size > 0) {
-      // Buat nama file unik (contoh: 1692926843-baju-merah.jpg)
-      const fileExt = fileGambar.name.split('.').pop()
-      const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`
+    // Upload setiap gambar satu per satu
+    for (const file of files) {
+      if (file && file.size > 0) {
+        const fileExt = file.name.split('.').pop()
+        const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`
 
-      // Upload ke bucket 'produk'
-      const { data: uploadData, error: uploadError } = await supabaseAction
-        .storage
-        .from('Produk')
-        .upload(fileName, fileGambar)
-
-      if (uploadError) {
-        console.error('Gagal upload gambar:', uploadError)
-        return // Hentikan proses jika gagal upload
+        const { error: uploadError } = await supabaseAction.storage.from('Produk').upload(fileName, file)
+        
+        if (!uploadError) {
+          const { data: publicUrlData } = supabaseAction.storage.from('Produk').getPublicUrl(fileName)
+          uploadedUrls.push(publicUrlData.publicUrl)
+        }
       }
-
-      // Dapatkan URL publik dari gambar yang baru diupload
-      const { data: publicUrlData } = supabaseAction.storage.from('Produk').getPublicUrl(fileName)
-      gambar_url = publicUrlData.publicUrl
     }
 
-    // 2. Simpan data ke tabel database
-    const { error: dbError } = await supabaseAction.from('products').insert([
-      { nama, deskripsi, harga, stok, gambar_url } // gambar_url sekarang berisi link dari Storage
-    ])
+    // Ambil gambar pertama sebagai cover utama (untuk kompatibilitas dengan fitur lama)
+    const gambar_url = uploadedUrls.length > 0 ? uploadedUrls[0] : ''
+
+    // Simpan data lengkap ke database
+    const { error: dbError } = await supabaseAction.from('products').insert([{ 
+      nama, 
+      deskripsi, 
+      harga, 
+      stok, 
+      gambar_url,      // Link utama
+      gambar_urls: uploadedUrls, // Array dari semua link
+      warna: warnaArray,         // Array warna
+      ukuran: ukuranArray        // Array ukuran
+    }])
 
     if (dbError) console.error('Gagal simpan data:', dbError)
 
@@ -73,16 +84,13 @@ export default async function AdminDashboard() {
   async function hapusProduk(formData: FormData) {
     'use server'
     const id = formData.get('id') as string
-    
     const cookieStoreAction = await cookies()
     const supabaseAction = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       { cookies: { get(name: string) { return cookieStoreAction.get(name)?.value } } }
     )
-
     await supabaseAction.from('products').delete().eq('id', id)
-    
     revalidatePath('/')
     revalidatePath('/admin')
   }
@@ -95,8 +103,7 @@ export default async function AdminDashboard() {
           'use server'
           const cookieStore = await cookies()
           const supabase = createServerClient(
-            process.env.NEXT_PUBLIC_SUPABASE_URL!,
-            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+            process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
             { cookies: { get(name) { return cookieStore.get(name)?.value } } }
           )
           await supabase.auth.signOut()
@@ -110,7 +117,7 @@ export default async function AdminDashboard() {
         
         {/* BAGIAN KIRI: Form Tambah Produk */}
         <div className="lg:col-span-1 bg-white p-6 rounded-lg shadow border h-fit">
-          <h2 className="text-xl font-semibold mb-4 border-b pb-2">Tambah Produk</h2>
+          <h2 className="text-xl font-semibold mb-4 border-b pb-2">Tambah Produk Lengkap</h2>
           
           <form action={tambahProduk} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1">
@@ -118,10 +125,11 @@ export default async function AdminDashboard() {
               <input name="nama" type="text" required className="border p-2 rounded" />
             </div>
             
-            {/* INPUT GAMBAR BERUBAH MENJADI FILE */}
+            {/* TAMBAHAN Atribut 'multiple' agar bisa pilih banyak file sekaligus */}
             <div className="flex flex-col gap-1">
-              <label className="text-sm font-medium">Upload Gambar</label>
-              <input name="gambar" type="file" accept="image/*" required className="border p-2 rounded text-sm" />
+              <label className="text-sm font-medium">Upload Banyak Gambar</label>
+              <input name="gambar" type="file" accept="image/*" multiple required className="border p-2 rounded text-sm" />
+              <p className="text-xs text-gray-500">Bisa pilih lebih dari satu (tahan CTRL/Shift saat memilih).</p>
             </div>
             
             <div className="flex gap-4">
@@ -134,14 +142,26 @@ export default async function AdminDashboard() {
                 <input name="stok" type="number" required min="0" className="border p-2 rounded" />
               </div>
             </div>
+
+            {/* INPUT BARU UNTUK WARNA DAN UKURAN */}
+            <div className="flex gap-4">
+              <div className="flex flex-col gap-1 w-1/2">
+                <label className="text-sm font-medium">Warna (Pisah koma)</label>
+                <input name="warna" type="text" placeholder="Merah, Biru, Hitam" className="border p-2 rounded text-sm" />
+              </div>
+              <div className="flex flex-col gap-1 w-1/2">
+                <label className="text-sm font-medium">Ukuran (Pisah koma)</label>
+                <input name="ukuran" type="text" placeholder="S, M, L, XL" className="border p-2 rounded text-sm uppercase" />
+              </div>
+            </div>
             
             <div className="flex flex-col gap-1">
-              <label className="text-sm font-medium">Deskripsi Singkat</label>
+              <label className="text-sm font-medium">Deskripsi Lengkap</label>
               <textarea name="deskripsi" required rows={3} className="border p-2 rounded"></textarea>
             </div>
 
             <button type="submit" className="w-full bg-blue-600 text-white font-bold p-3 rounded mt-2 hover:bg-blue-700">
-              Simpan & Upload
+              Simpan Produk
             </button>
           </form>
         </div>

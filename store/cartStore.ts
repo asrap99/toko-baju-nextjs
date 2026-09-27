@@ -7,6 +7,9 @@ export type CartItem = {
   harga: number
   gambar_url: string
   quantity: number
+  // Dua kolom baru ini sifatnya opsional (boleh tidak diisi)
+  selectedWarna?: string 
+  selectedUkuran?: string
 }
 
 interface CartState {

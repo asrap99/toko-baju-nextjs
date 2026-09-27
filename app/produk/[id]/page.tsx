@@ -1,88 +1,170 @@
+'use client' // WAJIB ADA karena butuh State (Pilih Ukuran/Warna/Gambar)
+
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
 import AddToCartButton from '@/components/AddToCartButton'
 import { notFound } from 'next/navigation'
+import { useEffect, useState, use } from 'react' // Import 'use' untuk params
 
-export default async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
-  // 1. Tangkap ID dari URL
-  const { id } = await params
+export default function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
+  // Gunakan hooks terbaru Next.js untuk params
+  const { id } = use(params)
+  
+  const [product, setProduct] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
 
-  // 2. Ambil data spesifik dari Supabase berdasarkan ID
-  const { data: product, error } = await supabase
-    .from('products')
-    .select('*')
-    .eq('id', id)
-    .single() // Memastikan kita hanya mengambil 1 barang
+  // State interaktif pelanggan
+  const [activeImage, setActiveImage] = useState<string>('')
+  const [pilihanWarna, setPilihanWarna] = useState<string>('')
+  const [pilihanUkuran, setPilihanUkuran] = useState<string>('')
 
-  // Jika produk tidak ditemukan di database, tampilkan halaman 404
-  if (error || !product) {
-    notFound()
+  useEffect(() => {
+    async function getProduct() {
+      const { data, error } = await supabase.from('products').select('*').eq('id', id).single()
+      if (error || !data) notFound()
+      
+      setProduct(data)
+      
+      // Default: Tampilkan gambar pertama atau gambar utama
+      if (data.gambar_urls && data.gambar_urls.length > 0) {
+        setActiveImage(data.gambar_urls[0])
+      } else {
+        setActiveImage(data.gambar_url)
+      }
+
+      setLoading(false)
+    }
+    getProduct()
+  }, [id])
+
+  if (loading) return <div className="p-20 text-center text-xl font-bold">Memuat data produk...</div>
+  if (!product) return null
+
+  // Membuat salinan objek produk baru yang sudah ditambahkan info warna & ukuran 
+  // agar siap dikirim ke Zustand (keranjang)
+  const productToCart = {
+    ...product,
+    selectedWarna: pilihanWarna,
+    selectedUkuran: pilihanUkuran
   }
 
-  // 3. Render halaman detail
+  // Validasi: Apakah produk memiliki varian, dan apakah user sudah memilih?
+  const hasWarna = product.warna && product.warna.length > 0
+  const hasUkuran = product.ukuran && product.ukuran.length > 0
+  const isVariantComplete = 
+    (!hasWarna || pilihanWarna !== '') && 
+    (!hasUkuran || pilihanUkuran !== '')
+
   return (
     <main className="min-h-screen bg-gray-50 p-6 md:p-12">
-      {/* Navigasi kembali */}
       <div className="max-w-6xl mx-auto mb-6">
-        <Link href="/" className="text-gray-500 hover:text-blue-600 flex items-center gap-2 font-medium w-fit">
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
-          </svg>
-          Kembali ke Katalog
+        <Link href="/" className="text-gray-500 hover:text-blue-600 font-medium">
+          ← Kembali ke Katalog
         </Link>
       </div>
 
       <div className="max-w-6xl mx-auto bg-white rounded-2xl shadow-lg border overflow-hidden">
         <div className="grid grid-cols-1 md:grid-cols-2">
           
-          {/* KOLOM KIRI: FOTO PRODUK */}
-          <div className="h-[400px] md:h-[600px] bg-gray-100 flex items-center justify-center relative">
-            {product.gambar_url ? (
-              <img 
-                src={product.gambar_url} 
-                alt={product.nama} 
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="text-gray-400">Tidak ada gambar</div>
-            )}
+          {/* GALERI FOTO */}
+          <div className="flex flex-col p-6">
+            {/* Foto Utama */}
+            <div className="h-[400px] w-full bg-gray-100 rounded-lg overflow-hidden border mb-4">
+               {activeImage ? (
+                  <img src={activeImage} alt={product.nama} className="w-full h-full object-cover" />
+               ) : (
+                  <div className="w-full h-full flex items-center justify-center text-gray-400">No Image</div>
+               )}
+            </div>
             
-            {/* Tanda jika stok habis */}
-            {product.stok === 0 && (
-              <div className="absolute top-4 left-4 bg-red-600 text-white px-4 py-1 rounded-full font-bold shadow-md">
-                Stok Habis
+            {/* Foto Thumbnail Kecil (Bisa di-klik) */}
+            {product.gambar_urls && product.gambar_urls.length > 0 && (
+              <div className="flex gap-4 overflow-x-auto pb-2">
+                {product.gambar_urls.map((img: string, idx: number) => (
+                  <button 
+                    key={idx} 
+                    onClick={() => setActiveImage(img)}
+                    className={`w-20 h-20 flex-shrink-0 rounded-md overflow-hidden border-2 transition-all ${activeImage === img ? 'border-blue-600 shadow-md' : 'border-transparent opacity-60 hover:opacity-100'}`}
+                  >
+                    <img src={img} alt={`Thumb ${idx}`} className="w-full h-full object-cover" />
+                  </button>
+                ))}
               </div>
             )}
           </div>
 
-          {/* KOLOM KANAN: INFORMASI PRODUK */}
-          <div className="p-8 md:p-12 flex flex-col">
-            <h1 className="text-3xl md:text-4xl font-bold mb-4">{product.nama}</h1>
-            <p className="text-3xl text-blue-600 font-extrabold mb-6">
+          {/* INFORMASI PRODUK & VARIAN */}
+          <div className="p-8 md:p-12 flex flex-col border-l">
+            <h1 className="text-3xl font-bold mb-2">{product.nama}</h1>
+            <p className="text-3xl text-blue-600 font-extrabold mb-8">
               Rp {product.harga.toLocaleString('id-ID')}
             </p>
 
-            <div className="border-t border-b py-6 mb-8">
+            {/* PILIHAN WARNA */}
+            {hasWarna && (
+              <div className="mb-6">
+                <h3 className="font-semibold text-gray-700 mb-2">Pilih Warna: <span className="text-black font-bold">{pilihanWarna}</span></h3>
+                <div className="flex flex-wrap gap-2">
+                  {product.warna.map((w: string) => (
+                    <button 
+                      key={w}
+                      onClick={() => setPilihanWarna(w)}
+                      className={`px-4 py-2 border rounded-full text-sm font-medium transition-colors ${pilihanWarna === w ? 'bg-black text-white border-black' : 'bg-white text-gray-700 border-gray-300 hover:border-black'}`}
+                    >
+                      {w}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* PILIHAN UKURAN */}
+            {hasUkuran && (
+              <div className="mb-8">
+                <h3 className="font-semibold text-gray-700 mb-2">Pilih Ukuran: <span className="text-black font-bold">{pilihanUkuran}</span></h3>
+                <div className="flex flex-wrap gap-2">
+                  {product.ukuran.map((u: string) => (
+                    <button 
+                      key={u}
+                      onClick={() => setPilihanUkuran(u)}
+                      className={`w-12 h-12 flex items-center justify-center border rounded-lg font-bold transition-colors ${pilihanUkuran === u ? 'bg-black text-white border-black' : 'bg-white text-gray-700 border-gray-300 hover:border-black'}`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="border-t py-6 mb-4">
               <h3 className="text-lg font-semibold mb-2">Deskripsi Produk</h3>
-              {/* whitespace-pre-wrap agar enter/paragraf dari database tetap terbaca */}
-              <p className="text-gray-600 leading-relaxed whitespace-pre-wrap">
-                {product.deskripsi}
-              </p>
+              <p className="text-gray-600 leading-relaxed whitespace-pre-wrap">{product.deskripsi}</p>
             </div>
 
-            <div className="mt-auto">
-              <div className="flex justify-between items-center mb-4">
-                <span className="text-gray-500 font-medium">Stok Tersedia:</span>
-                <span className="font-bold text-lg">{product.stok} pcs</span>
+            {/* TOMBOL BELI */}
+            <div className="mt-auto pt-6 border-t">
+              {/* Peringatan jika belum memilih varian lengkap */}
+              {!isVariantComplete && product.stok > 0 && (
+                <p className="text-red-500 text-sm mb-2 font-medium">* Silakan pilih varian (warna/ukuran) sebelum memasukkan ke keranjang.</p>
+              )}
+              
+              <div className="flex items-center justify-between mb-4 text-gray-600 font-medium">
+                Sisa stok: {product.stok} pcs
               </div>
               
-              {/* Menggunakan komponen tombol keranjang yang sudah kita buat sebelumnya */}
-              <div className="w-full h-14">
+              <div className="w-full">
                 {product.stok > 0 ? (
-                  <AddToCartButton product={product} />
+                  // Jika stok ada, tapi varian belum dipilih lengkap, bungkus tombol dengan div mati
+                  isVariantComplete ? (
+                    <AddToCartButton product={productToCart} />
+                  ) : (
+                    <button disabled className="w-full py-3 bg-gray-200 text-gray-500 font-bold rounded-lg cursor-not-allowed">
+                      Pilih Varian Terlebih Dahulu
+                    </button>
+                  )
                 ) : (
-                  <button disabled className="w-full h-full bg-gray-300 text-gray-500 font-bold rounded cursor-not-allowed">
-                    Barang Kosong
+                  <button disabled className="w-full py-3 bg-red-100 text-red-500 font-bold rounded-lg cursor-not-allowed">
+                    Maaf, Stok Habis
                   </button>
                 )}
               </div>

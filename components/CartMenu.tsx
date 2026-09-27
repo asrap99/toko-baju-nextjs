@@ -2,15 +2,20 @@
 
 import { useCartStore } from '../store/cartStore'
 import { useState, useEffect } from 'react'
+import { usePathname } from 'next/navigation'
 
 export default function CartMenu() {
-const { items, removeItem, addItem, decreaseItem } = useCartStore()
+  const { items, removeItem, addItem, decreaseItem } = useCartStore()
   const [mounted, setMounted] = useState(false)
   const [isOpen, setIsOpen] = useState(false) // State untuk buka/tutup laci keranjang
+  const pathname = usePathname()
 
   useEffect(() => setMounted(true), [])
   if (!mounted) return null
-
+  
+  if (pathname.startsWith('/admin') || pathname.startsWith('/login')) {
+    return null
+  }
   const totalHarga = items.reduce((total, item) => total + (item.harga * item.quantity), 0)
   const totalBarang = items.reduce((total, item) => total + item.quantity, 0)
 
