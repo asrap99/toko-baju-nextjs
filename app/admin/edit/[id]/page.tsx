@@ -1,120 +1,106 @@
 import { redirect } from 'next/navigation'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import Link from 'next/link'
 import { revalidatePath } from 'next/cache'
+import Link from 'next/link'
+import EditProductForm from '../../../../components/EditProductForm'
 
-export default async function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params // Mengambil ID produk dari URL
+export default async function EditProduct({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
   const cookieStore = await cookies()
-  
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { get(name) { return cookieStore.get(name)?.value } } }
+    { cookies: { get(name: string) { return cookieStore.get(name)?.value } } }
   )
 
-  // Cek sesi login
   const { data: { user } } = await supabase.auth.getUser()
-  
   if (!user) redirect('/login')
 
-  // Ambil data produk yang lama berdasarkan ID
   const { data: product } = await supabase.from('products').select('*').eq('id', id).single()
-
-  if (!product) {
-    return <div className="p-8">Produk tidak ditemukan.</div>
-  }
+  if (!product) redirect('/admin')
 
   // --- SERVER ACTION: UPDATE PRODUK ---
   async function updateProduk(formData: FormData) {
     'use server'
+    const productId = formData.get('id') as string
     const nama = formData.get('nama') as string
     const deskripsi = formData.get('deskripsi') as string
     const harga = parseInt(formData.get('harga') as string)
     const stok = parseInt(formData.get('stok') as string)
-    const fileGambar = formData.get('gambar') as File
-
+    
+    const warnaArrayInput = formData.getAll('warna') as string[]
+    const filesInput = formData.getAll('gambar') as File[]
+    const existingGambarInput = formData.getAll('existing_gambar') as string[] // Ambil data URL gambar lama
+    
+    const rawUkuran = formData.get('ukuran') as string
+    const ukuranArray = rawUkuran ? rawUkuran.split(',').map(u => u.trim().toUpperCase()).filter(Boolean) : []
+    
     const cookieStoreAction = await cookies()
     const supabaseAction = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { cookies: { get(name) { return cookieStoreAction.get(name)?.value } } }
+      { cookies: { get(name: string) { return cookieStoreAction.get(name)?.value } } }
     )
 
-    // Data yang pasti diupdate
-    let updateData: any = { nama, deskripsi, harga, stok }
+    let finalUrls: string[] = []
+    let rawWarnaArray: string[] = []
 
-    // Jika admin memilih file gambar baru, upload ke Storage
-    if (fileGambar && fileGambar.size > 0) {
-      const fileExt = fileGambar.name.split('.').pop()
-      const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`
+    // Memeriksa satu per satu baris yang dikirim
+    for (let i = 0; i < filesInput.length; i++) {
+      const file = filesInput[i]
+      const existingUrl = existingGambarInput[i]
+      const warna = warnaArrayInput[i] ? warnaArrayInput[i].trim() : ''
 
-      const { error: uploadError } = await supabaseAction
-        .storage
-        // Pastikan nama bucket sesuai (Produk atau produk)
-        .from('Produk') 
-        .upload(fileName, fileGambar)
-
-      if (!uploadError) {
-        const { data: publicUrlData } = supabaseAction.storage.from('Produk').getPublicUrl(fileName)
-        // Tambahkan URL gambar baru ke data yang akan diupdate
-        updateData.gambar_url = publicUrlData.publicUrl
+      // Jika ada file baru di-upload, simpan file barunya
+      if (file && file.size > 0) {
+        const fileExt = file.name.split('.').pop()
+        const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`
+        const { error: uploadError } = await supabaseAction.storage.from('Produk').upload(fileName, file)
+        
+        if (!uploadError) {
+          const { data: publicUrlData } = supabaseAction.storage.from('Produk').getPublicUrl(fileName)
+          finalUrls.push(publicUrlData.publicUrl)
+        }
+      } else if (existingUrl && existingUrl !== '') {
+        // Jika tidak upload file baru, tapi punya URL lama, pertahankan URL lamanya!
+        finalUrls.push(existingUrl)
       }
+
+      // Tandai warna
+      rawWarnaArray.push(warna !== '' ? warna : '-')
     }
 
-    // Update ke database
-    await supabaseAction.from('products').update(updateData).eq('id', id)
+    const hasRealColor = rawWarnaArray.some(w => w !== '-')
+    const finalWarnaArray = hasRealColor ? rawWarnaArray : []
+    const gambar_url = finalUrls.length > 0 ? finalUrls[0] : ''
+
+    const { error: dbError } = await supabaseAction.from('products')
+      .update({ 
+        nama, deskripsi, harga, stok, 
+        gambar_url, 
+        gambar_urls: finalUrls, 
+        warna: finalWarnaArray, 
+        ukuran: ukuranArray        
+      }).eq('id', productId)
+
+    if (dbError) console.error('Gagal update data:', dbError)
     
     revalidatePath('/')
     revalidatePath('/admin')
     redirect('/admin')
-    // Kembali ke halaman admin setelah sukses
-    redirect('/admin')
   }
 
   return (
-    <main className="p-8 max-w-2xl mx-auto">
-      <div className="flex items-center gap-4 mb-6">
-        <Link href="/admin" className="text-gray-500 hover:text-gray-800">
-          ← Kembali
-        </Link>
-        <h1 className="text-3xl font-bold">Edit Produk</h1>
+    <main className="p-8 max-w-3xl mx-auto">
+      <div className="mb-6 flex justify-between items-center">
+        <h1 className="text-3xl font-bold text-gray-800">Edit Produk</h1>
+        <Link href="/admin" className="text-gray-500 hover:text-gray-800 font-medium">Batal & Kembali</Link>
       </div>
-      
-      <div className="bg-white p-6 rounded-lg shadow border">
-        <form action={updateProduk} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium">Nama Produk</label>
-            <input name="nama" type="text" defaultValue={product.nama} required className="border p-2 rounded" />
-          </div>
-          
-          <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium">Upload Gambar Baru (Opsional)</label>
-            <input name="gambar" type="file" accept="image/*" className="border p-2 rounded text-sm" />
-            <p className="text-xs text-gray-500">Biarkan kosong jika tidak ingin mengubah gambar.</p>
-          </div>
-          
-          <div className="flex gap-4">
-            <div className="flex flex-col gap-1 w-1/2">
-              <label className="text-sm font-medium">Harga (Rp)</label>
-              <input name="harga" type="number" defaultValue={product.harga} required min="0" className="border p-2 rounded" />
-            </div>
-            <div className="flex flex-col gap-1 w-1/2">
-              <label className="text-sm font-medium">Stok</label>
-              <input name="stok" type="number" defaultValue={product.stok} required min="0" className="border p-2 rounded" />
-            </div>
-          </div>
-          
-          <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium">Deskripsi Singkat</label>
-            <textarea name="deskripsi" defaultValue={product.deskripsi} required rows={4} className="border p-2 rounded"></textarea>
-          </div>
 
-          <button type="submit" className="w-full bg-blue-600 text-white font-bold p-3 rounded mt-4 hover:bg-blue-700">
-            Simpan Perubahan
-          </button>
-        </form>
+      <div className="bg-white p-6 rounded-lg shadow border">
+        {/* Panggil komponen Form Edit yang baru */}
+        <EditProductForm product={product} updateProduk={updateProduk} />
       </div>
     </main>
   )

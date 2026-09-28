@@ -10,7 +10,7 @@ export default function CartMenu() {
   const [isOpen, setIsOpen] = useState(false) // State untuk buka/tutup laci keranjang
   const pathname = usePathname()
 
-  useEffect(() => setMounted(true), [])
+  useEffect(() => {setMounted(true)}, [])
   if (!mounted) return null
   
   if (pathname.startsWith('/admin') || pathname.startsWith('/login')) {
@@ -71,7 +71,7 @@ export default function CartMenu() {
             </div>
           ) : (
             items.map((item) => (
-              <div key={item.id} className="flex flex-col bg-gray-50 p-3 rounded-lg border gap-3">
+             <div key={`${item.id}-${item.selectedWarna}-${item.selectedUkuran}`} className="flex flex-col bg-gray-50 p-3 rounded-lg border gap-3">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
                     <img src={item.gambar_url} alt={item.nama} className="w-12 h-12 object-cover rounded" />

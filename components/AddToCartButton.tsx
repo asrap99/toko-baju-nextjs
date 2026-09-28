@@ -3,94 +3,138 @@
 import { useCartStore } from '../store/cartStore'
 import { useState, useEffect } from 'react'
 
-export default function AddToCartButton({ product }: { product: any }) {
-  const addItem = useCartStore((state) => state.addItem)
-  
-  // State untuk menyimpan daftar animasi gambar yang sedang terbang
-  // (Menggunakan array agar pembeli bisa klik berkali-kali dengan cepat)
-  const [animations, setAnimations] = useState<{ id: number; x: number; y: number }[]>([])
+interface ProductType {
+  id: number; nama: string; harga: number; stok: number;
+  gambar_url: string; gambar_urls?: string[];
+  warna?: string[]; ukuran?: string[];
+  selectedWarna?: string; selectedUkuran?: string; quantity?: number;
+}
 
-  const handleAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
-    // 1. Tambahkan data ke keranjang di background
-    addItem(product)
-    
-    // 2. Dapatkan posisi koordinat tombol (X dan Y) tepat saat diklik
+export default function AddToCartButton({ product, directAdd = false }: { product: ProductType, directAdd?: boolean }) {
+  const addItem = useCartStore((state) => state.addItem)
+  const [animations, setAnimations] = useState<{ id: number; x: number; y: number; img: string }[]>([])
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  
+  // State Varian & Kuantitas
+  const [pilihanWarna, setPilihanWarna] = useState<string>('')
+  const [pilihanUkuran, setPilihanUkuran] = useState<string>('')
+  const [qty, setQty] = useState<number>(1)
+  
+  // State Gambar Aktif di Modal
+  const [activeImage, setActiveImage] = useState<string>(product.gambar_urls?.[0] || product.gambar_url)
+
+  const hasWarna = product.warna && product.warna.length > 0
+  const hasUkuran = product.ukuran && product.ukuran.length > 0
+
+  const handleInitialClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if ((hasWarna || hasUkuran) && !directAdd) {
+      setIsModalOpen(true)
+      setQty(1) // Reset qty tiap buka modal
+    } else {
+      executeAddToCart(e, product)
+    }
+  }
+
+  const executeAddToCart = (e: React.MouseEvent<HTMLButtonElement>, productToSave: any) => {
+    addItem(productToSave)
     const rect = e.currentTarget.getBoundingClientRect()
-    const startX = rect.left + (rect.width / 2)
-    const startY = rect.top + (rect.height / 2)
+    setAnimations((prev) => [...prev, { id: Date.now(), x: rect.left + (rect.width / 2), y: rect.top + (rect.height / 2), img: activeImage }])
     
-    const id = Date.now()
-    
-    // 3. Masukkan koordinat awal ke dalam state untuk memicu munculnya gambar
-    setAnimations((prev) => [...prev, { id, x: startX, y: startY }])
-    
-    // 4. Hapus elemen tersebut dari layar setelah animasinya selesai berjalan (800ms)
-    setTimeout(() => {
-      setAnimations((prev) => prev.filter((anim) => anim.id !== id))
-    }, 800)
+    setTimeout(() => { setAnimations((prev) => prev.slice(1)) }, 800)
+    setIsModalOpen(false)
+  }
+
+  // FUNGSI BARU: Saat warna diklik, ubah state warna DAN ubah gambar
+  const handleWarnaClick = (warna: string, index: number) => {
+    setPilihanWarna(warna)
+    if (product.gambar_urls && product.gambar_urls.length > index) {
+      setActiveImage(product.gambar_urls[index])
+    }
+  }
+
+  const handleConfirmAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if ((hasWarna && !pilihanWarna) || (hasUkuran && !pilihanUkuran)) {
+      alert("Mohon lengkapi pilihan varian!")
+      return
+    }
+    executeAddToCart(e, { ...product, selectedWarna: pilihanWarna, selectedUkuran: pilihanUkuran, quantity: qty })
   }
 
   return (
     <>
-      {/* Tombol Utama */}
-      <button 
-        onClick={handleAdd} 
-        className="w-full bg-blue-600 text-white font-bold py-2 px-4 rounded mt-4 hover:bg-blue-700 transition-transform active:scale-95"
-      >
+      <button onClick={handleInitialClick} className="w-full bg-blue-600 text-white font-bold py-2 px-4 rounded mt-4 hover:bg-blue-700 active:scale-95 transition-transform">
         Tambah ke Keranjang
       </button>
 
-      {/* Me-render semua elemen gambar yang sedang terbang (jika ada) */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black bg-opacity-60 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="flex items-center gap-4 p-4 border-b bg-gray-50">
+              <img src={activeImage} alt={product.nama} className="w-16 h-16 object-cover rounded-lg border" />
+              <div className="flex-1">
+                <h3 className="font-bold line-clamp-1">{product.nama}</h3>
+                <p className="text-blue-600 font-bold">Rp {product.harga.toLocaleString('id-ID')}</p>
+              </div>
+              <button onClick={() => setIsModalOpen(false)} className="text-gray-400 font-bold p-2 text-xl">✕</button>
+            </div>
+
+            <div className="p-6">
+              {hasWarna && (
+                <div className="mb-4">
+                  <p className="text-sm font-semibold mb-2">Pilih Warna:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {product.warna!.map((w, idx) => (
+                      <button key={w} onClick={() => handleWarnaClick(w, idx)} className={`px-3 py-1.5 border rounded-full text-sm font-medium ${pilihanWarna === w ? 'bg-black text-white' : 'bg-white hover:border-black'}`}>
+                        {w}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {hasUkuran && (
+                <div className="mb-4">
+                  <p className="text-sm font-semibold mb-2">Pilih Ukuran:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {product.ukuran!.map((u) => (
+                      <button key={u} onClick={() => setPilihanUkuran(u)} className={`w-10 h-10 border rounded-lg font-bold ${pilihanUkuran === u ? 'bg-black text-white' : 'bg-white hover:border-black'}`}>
+                        {u}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* INPUT JUMLAH BARANG (QUANTITY) */}
+              <div className="mb-6 flex items-center justify-between">
+                <p className="text-sm font-semibold">Jumlah:</p>
+                <div className="flex items-center border rounded-lg">
+                  <button onClick={() => setQty(Math.max(1, qty - 1))} className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 font-bold">-</button>
+                  <span className="px-4 font-semibold">{qty}</span>
+                  <button onClick={() => setQty(Math.min(product.stok, qty + 1))} className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 font-bold">+</button>
+                </div>
+              </div>
+
+              <button onClick={handleConfirmAdd} className="w-full py-3 rounded-lg font-bold text-white bg-blue-600 hover:bg-blue-700">
+                Konfirmasi ({qty} barang)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {animations.map((anim) => (
-        <FlyingImage 
-          key={anim.id} 
-          startX={anim.x} 
-          startY={anim.y} 
-          imgUrl={product.gambar_url} 
-        />
+        <FlyingImage key={anim.id} startX={anim.x} startY={anim.y} imgUrl={anim.img} />
       ))}
     </>
   )
 }
 
-// ========================================================
-// Komponen Pembantu: Mengurus satu buah gambar terbang
-// ========================================================
 function FlyingImage({ startX, startY, imgUrl }: { startX: number; startY: number; imgUrl: string }) {
   const [isFlying, setIsFlying] = useState(false)
-
-  useEffect(() => {
-    // Beri jeda 10 milidetik agar gambar dirender di posisi awal (kursor) terlebih dahulu, 
-    // baru kemudian class CSS tujuan animasi (isFlying) dinyalakan.
-    const timer = setTimeout(() => setIsFlying(true), 10)
-    return () => clearTimeout(timer)
-  }, [])
-
+  useEffect(() => { const timer = setTimeout(() => setIsFlying(true), 10); return () => clearTimeout(timer) }, [])
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img 
-      src={imgUrl} 
-      alt="Produk Terbang" 
-      // Z-index 100 agar terbang di atas semua elemen lain, pointer-events-none agar tidak menghalangi klik
-      className="fixed z-[100] rounded-full object-cover border-2 border-blue-500 shadow-xl pointer-events-none"
-      style={{
-        width: '40px',
-        height: '40px',
-        left: startX - 20, // Dikurangi 20 (setengah ukuran) agar posisinya pas di titik tengah tombol
-        top: startY - 20,
-        
-        // Pengaturan durasi & kehalusan animasi
-        transition: 'transform 800ms cubic-bezier(0.25, 1, 0.5, 1), opacity 800ms ease-in',
-        
-        // Logika Perpindahan:
-        // Jika isFlying true, geser ke pojok kanan bawah (100vw, 100vh) dan ukurannya mengecil.
-        transform: isFlying 
-          ? `translate(calc(100vw - ${startX}px - 60px), calc(100vh - ${startY}px - 60px)) scale(0.2)` 
-          : 'translate(0px, 0px) scale(1)',
-          
-        // Semakin dekat ke keranjang, semakin transparan
-        opacity: isFlying ? 0 : 1, 
-      }}
-    />
+    <img src={imgUrl} alt="Terbang" className="fixed z-[100] rounded-full object-cover border-2 border-blue-500 shadow-xl pointer-events-none" style={{ width: '40px', height: '40px', left: startX - 20, top: startY - 20, transition: 'transform 800ms cubic-bezier(0.25, 1, 0.5, 1), opacity 800ms ease-in', transform: isFlying ? `translate(calc(100vw - ${startX}px - 60px), calc(100vh - ${startY}px - 60px)) scale(0.2)` : 'translate(0px, 0px) scale(1)', opacity: isFlying ? 0 : 1 }} />
   )
 }

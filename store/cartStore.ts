@@ -25,17 +25,25 @@ export const useCartStore = create<CartState>()(
     (set) => ({
       items: [],
       
-      addItem: (product) => set((state) => {
-        const existingItem = state.items.find((item) => item.id === product.id)
-        if (existingItem) {
-          return {
-            items: state.items.map((item) =>
-              item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
-            ),
+      addItem: (item) => set((state) => {
+          // 1. Tangkap jumlah barang yang dikirim dari halaman (jika tidak ada, anggap 1)
+          const qtyToAdd = item.quantity || 1; 
+
+          // 2. Cek apakah barang dengan varian yang sama persis sudah ada di keranjang
+          const existingItemIndex = state.items.findIndex(
+            (i) => i.id === item.id && i.selectedWarna === item.selectedWarna && i.selectedUkuran === item.selectedUkuran
+          )
+
+          if (existingItemIndex !== -1) {
+            // Jika sudah ada, tambahkan kuantitasnya sebanyak 'qtyToAdd'
+            const newItems = [...state.items]
+            newItems[existingItemIndex].quantity += qtyToAdd
+            return { items: newItems }
           }
-        }
-        return { items: [...state.items, { ...product, quantity: 1 }] }
-      }),
+
+          // Jika belum ada, masukkan sebagai item baru
+          return { items: [...state.items, { ...item, quantity: qtyToAdd }] }
+        }),
 
       // FUNGSI KURANGI BARANG BARU
       decreaseItem: (id) => set((state) => {

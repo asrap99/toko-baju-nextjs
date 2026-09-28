@@ -17,6 +17,8 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
   const [activeImage, setActiveImage] = useState<string>('')
   const [pilihanWarna, setPilihanWarna] = useState<string>('')
   const [pilihanUkuran, setPilihanUkuran] = useState<string>('')
+  const [qty, setQty] = useState<number>(1)
+
 
   useEffect(() => {
     async function getProduct() {
@@ -45,7 +47,8 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
   const productToCart = {
     ...product,
     selectedWarna: pilihanWarna,
-    selectedUkuran: pilihanUkuran
+    selectedUkuran: pilihanUkuran,
+    quantity: qty
   }
 
   // Validasi: Apakah produk memiliki varian, dan apakah user sudah memilih?
@@ -101,23 +104,29 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
             </p>
 
             {/* PILIHAN WARNA */}
-            {hasWarna && (
-              <div className="mb-6">
-                <h3 className="font-semibold text-gray-700 mb-2">Pilih Warna: <span className="text-black font-bold">{pilihanWarna}</span></h3>
-                <div className="flex flex-wrap gap-2">
-                  {product.warna.map((w: string) => (
-                    <button 
-                      key={w}
-                      onClick={() => setPilihanWarna(w)}
-                      className={`px-4 py-2 border rounded-full text-sm font-medium transition-colors ${pilihanWarna === w ? 'bg-black text-white border-black' : 'bg-white text-gray-700 border-gray-300 hover:border-black'}`}
-                    >
-                      {w}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
+                {hasWarna && (
+                  <div className="mb-6">
+                    <h3 className="font-semibold text-gray-700 mb-2">Pilih Warna: <span className="text-black font-bold">{pilihanWarna}</span></h3>
+                    <div className="flex flex-wrap gap-2">
+                      {/* PERHATIKAN PERUBAHAN DI SINI (tambah index) */}
+                      {product.warna.map((w: string, index: number) => (
+                        <button 
+                          key={w}
+                          onClick={() => {
+                            setPilihanWarna(w)
+                            // Ubah gambar utama sesuai urutan warna
+                            if (product.gambar_urls && product.gambar_urls.length > index) {
+                              setActiveImage(product.gambar_urls[index])
+                            }
+                          }}
+                          className={`px-4 py-2 border rounded-full text-sm font-medium transition-colors ${pilihanWarna === w ? 'bg-black text-white border-black' : 'bg-white text-gray-700 border-gray-300 hover:border-black'}`}
+                        >
+                          {w}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
             {/* PILIHAN UKURAN */}
             {hasUkuran && (
               <div className="mb-8">
@@ -137,9 +146,19 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
             )}
 
             <div className="border-t py-6 mb-4">
-              <h3 className="text-lg font-semibold mb-2">Deskripsi Produk</h3>
-              <p className="text-gray-600 leading-relaxed whitespace-pre-wrap">{product.deskripsi}</p>
-            </div>
+                <h3 className="text-lg font-semibold mb-2">Deskripsi Produk</h3>
+                <p className="text-gray-600 leading-relaxed whitespace-pre-wrap">{product.deskripsi}</p>
+              </div>
+
+              {/* TAMBAHKAN KOTAK QTY INI */}
+              <div className="flex items-center gap-4 mb-6">
+                <span className="font-semibold text-gray-700">Jumlah:</span>
+                <div className="flex items-center border rounded-lg overflow-hidden">
+                  <button onClick={() => setQty(Math.max(1, qty - 1))} className="px-4 py-2 bg-gray-100 hover:bg-gray-200 font-bold text-lg">-</button>
+                  <span className="px-6 py-2 font-semibold text-center w-12">{qty}</span>
+                  <button onClick={() => setQty(Math.min(product.stok, qty + 1))} className="px-4 py-2 bg-gray-100 hover:bg-gray-200 font-bold text-lg">+</button>
+                </div>
+              </div>
 
             {/* TOMBOL BELI */}
             <div className="mt-auto pt-6 border-t">
@@ -155,8 +174,8 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
               <div className="w-full">
                 {product.stok > 0 ? (
                   // Jika stok ada, tapi varian belum dipilih lengkap, bungkus tombol dengan div mati
-                  isVariantComplete ? (
-                    <AddToCartButton product={productToCart} />
+                 isVariantComplete ? (
+                    <AddToCartButton product={productToCart} directAdd={true} />
                   ) : (
                     <button disabled className="w-full py-3 bg-gray-200 text-gray-500 font-bold rounded-lg cursor-not-allowed">
                       Pilih Varian Terlebih Dahulu
