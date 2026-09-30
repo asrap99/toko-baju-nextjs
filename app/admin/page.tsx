@@ -8,12 +8,28 @@ import AdminProductForm from '../../components/AdminProductForm'
 import DeleteButton from '../../components/DeleteButton'
 
 export default async function AdminDashboard() {
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { get(name: string) { return cookieStore.get(name)?.value } } }
-  )
+ const cookieStore = await cookies()
+const supabase = createServerClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+  {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll()
+      },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => {
+            cookieStore.set(name, value, options)
+          })
+        } catch (error) {
+          // Error ini diabaikan karena Next.js tidak mengizinkan set cookie 
+          // dari luar Server Action/Route Handler, dan itu wajar.
+        }
+      },
+    },
+  }
+)
 
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
@@ -105,10 +121,27 @@ export default async function AdminDashboard() {
         <h1 className="text-3xl font-bold">Dashboard Admin</h1>
         <form action={async () => {
           'use server'
-          const cookieStore = await cookies()
+         const cookieStore = await cookies()
           const supabase = createServerClient(
-            process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-            { cookies: { get(name) { return cookieStore.get(name)?.value } } }
+            process.env.NEXT_PUBLIC_SUPABASE_URL!,
+            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+            {
+              cookies: {
+                getAll() {
+                  return cookieStore.getAll()
+                },
+                setAll(cookiesToSet) {
+                  try {
+                    cookiesToSet.forEach(({ name, value, options }) => {
+                      cookieStore.set(name, value, options)
+                    })
+                  } catch (error) {
+                    // Error ini diabaikan karena Next.js tidak mengizinkan set cookie 
+                    // dari luar Server Action/Route Handler, dan itu wajar.
+                  }
+                },
+              },
+            }
           )
           await supabase.auth.signOut()
           redirect('/login')

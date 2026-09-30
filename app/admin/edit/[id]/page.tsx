@@ -7,11 +7,27 @@ import EditProductForm from '../../../../components/EditProductForm'
 
 export default async function EditProduct({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const cookieStore = await cookies()
+ const cookieStore = await cookies()
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { get(name: string) { return cookieStore.get(name)?.value } } }
+    {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll()
+        },
+        setAll(cookiesToSet) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) => {
+              cookieStore.set(name, value, options)
+            })
+          } catch (error) {
+            // Error ini diabaikan karena Next.js tidak mengizinkan set cookie 
+            // dari luar Server Action/Route Handler, dan itu wajar.
+          }
+        },
+      },
+    }
   )
 
   const { data: { user } } = await supabase.auth.getUser()

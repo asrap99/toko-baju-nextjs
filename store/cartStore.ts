@@ -6,17 +6,19 @@ export type CartItem = {
   nama: string
   harga: number
   gambar_url: string
+  gambar_urls?: string[]
+  warna?: string[]
+  ukuran?: string[]
   quantity: number
-  // Dua kolom baru ini sifatnya opsional (boleh tidak diisi)
-  selectedWarna?: string 
+  selectedWarna?: string
   selectedUkuran?: string
 }
 
-interface CartState {
+type CartState = {
   items: CartItem[]
-  addItem: (product: any) => void
-  decreaseItem: (id: number) => void // FUNGSI BARU
-  removeItem: (id: number) => void
+  addItem: (item: CartItem) => void
+  removeItem: (id: number, warna?: string, ukuran?: string) => void
+  decreaseItem: (id: number, warna?: string, ukuran?: string) => void
   clearCart: () => void
 }
 
@@ -26,47 +28,49 @@ export const useCartStore = create<CartState>()(
       items: [],
       
       addItem: (item) => set((state) => {
-          // 1. Tangkap jumlah barang yang dikirim dari halaman (jika tidak ada, anggap 1)
-          const qtyToAdd = item.quantity || 1; 
+        const qtyToAdd = item.quantity || 1
+        const existingItemIndex = state.items.findIndex(
+          (i) => i.id === item.id && i.selectedWarna === item.selectedWarna && i.selectedUkuran === item.selectedUkuran
+        )
 
-          // 2. Cek apakah barang dengan varian yang sama persis sudah ada di keranjang
-          const existingItemIndex = state.items.findIndex(
-            (i) => i.id === item.id && i.selectedWarna === item.selectedWarna && i.selectedUkuran === item.selectedUkuran
-          )
-
-          if (existingItemIndex !== -1) {
-            // Jika sudah ada, tambahkan kuantitasnya sebanyak 'qtyToAdd'
-            const newItems = [...state.items]
-            newItems[existingItemIndex].quantity += qtyToAdd
-            return { items: newItems }
-          }
-
-          // Jika belum ada, masukkan sebagai item baru
-          return { items: [...state.items, { ...item, quantity: qtyToAdd }] }
-        }),
-
-      // FUNGSI KURANGI BARANG BARU
-      decreaseItem: (id) => set((state) => {
-        const existingItem = state.items.find((item) => item.id === id)
-        if (existingItem && existingItem.quantity > 1) {
-          // Jika jumlah lebih dari 1, kurangi 1
-          return {
-            items: state.items.map((item) =>
-              item.id === id ? { ...item, quantity: item.quantity - 1 } : item
-            ),
-          }
+        if (existingItemIndex !== -1) {
+          const newItems = [...state.items]
+          newItems[existingItemIndex].quantity += qtyToAdd
+          return { items: newItems }
         }
-        // Jika jumlah sisa 1 dan dikurangi, hapus barang dari keranjang
-        return {
-          items: state.items.filter((item) => item.id !== id),
-        }
+
+        return { items: [...state.items, { ...item, quantity: qtyToAdd }] }
       }),
 
-      removeItem: (id) => set((state) => ({
-        items: state.items.filter((item) => item.id !== id),
+      // Perbarui removeItem agar mengecek warna & ukuran
+      removeItem: (id, warna, ukuran) => set((state) => ({
+        items: state.items.filter((i) => !(i.id === id && i.selectedWarna === warna && i.selectedUkuran === ukuran))
       })),
-      clearCart: () => set({ items: [] }),
+
+      // Perbarui decreaseItem agar mengecek warna & ukuran
+      decreaseItem: (id, warna, ukuran) => set((state) => {
+        const existingItemIndex = state.items.findIndex(
+          (i) => i.id === id && i.selectedWarna === warna && i.selectedUkuran === ukuran
+        )
+        
+        if (existingItemIndex !== -1) {
+          const newItems = [...state.items]
+          if (newItems[existingItemIndex].quantity > 1) {
+            newItems[existingItemIndex].quantity -= 1
+            return { items: newItems }
+          } else {
+            // Jika sisa 1 dan dikurangi, hapus dari keranjang
+            return { items: state.items.filter((_, index) => index !== existingItemIndex) }
+          }
+        }
+        return { items: state.items }
+      }),
+      clearCart: () => set({ items: [] })
     }),
-    { name: 'keranjang-belanja' }
+   
+
+    {
+      name: 'cart-storage',
+    }
   )
 )
