@@ -1,123 +1,59 @@
-import { redirect } from 'next/navigation'
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
-import { revalidatePath } from 'next/cache'
-import Link from 'next/link'
-import EditProductForm from '../../../../components/EditProductForm'
+import {redirect} from "next/navigation";
+import {revalidatePath} from "next/cache";
+import Link from "next/link";
+import {isAdmin} from "../../../../lib/admin-auth";
+import {adminDb,productFields,productId,rows,uploadImage,rollbackImages} from "../../../../lib/product-security";
+import EditProductForm from "../../../../components/EditProductForm";
 
-export default async function EditProduct({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
- const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll()
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options)
-            })
-          } catch (error) {
-            // Error ini diabaikan karena Next.js tidak mengizinkan set cookie 
-            // dari luar Server Action/Route Handler, dan itu wajar.
-          }
-        },
-      },
-    }
-  )
+export const dynamic="force-dynamic";
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+export default async function EditProduct({params}:{params:Promise<{id:string}>}){
+  if(!(await isAdmin())) redirect("/login");
+  const {id:rawId}=await params;
+  if(!/^[1-9]\d*$/.test(rawId) || !Number.isSafeInteger(Number(rawId))) redirect("/admin");
+  const id=Number(rawId);
+  const db=await adminDb();
+  const {data:product,error}=await db.from("products").select("*").eq("id",id).maybeSingle();
+  if(error) throw new Error(`Gagal memuat produk: ${error.message}`);
+  if(!product) redirect("/admin");
 
-  const { data: product } = await supabase.from('products').select('*').eq('id', id).single()
-  if (!product) redirect('/admin')
-
-  // --- SERVER ACTION: UPDATE PRODUK ---
-  async function updateProduk(formData: FormData) {
-    'use server'
-    const productId = formData.get('id') as string
-    const nama = formData.get('nama') as string
-    const deskripsi = formData.get('deskripsi') as string
-    const harga = parseInt(formData.get('harga') as string)
-    const stok = parseInt(formData.get('stok') as string)
-    
-    const warnaArrayInput = formData.getAll('warna') as string[]
-    const filesInput = formData.getAll('gambar') as File[]
-    const existingGambarInput = formData.getAll('existing_gambar') as string[] // Ambil data URL gambar lama
-    
-    const rawUkuran = formData.get('ukuran') as string
-    const ukuranArray = rawUkuran ? rawUkuran.split(',').map(u => u.trim().toUpperCase()).filter(Boolean) : []
-    
-    const cookieStoreAction = await cookies()
-    const supabaseAction = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { cookies: { get(name: string) { return cookieStoreAction.get(name)?.value } } }
-    )
-
-    let finalUrls: string[] = []
-    let rawWarnaArray: string[] = []
-
-    // Memeriksa satu per satu baris yang dikirim
-    for (let i = 0; i < filesInput.length; i++) {
-      const file = filesInput[i]
-      const existingUrl = existingGambarInput[i]
-      const warna = warnaArrayInput[i] ? warnaArrayInput[i].trim() : ''
-
-      // Jika ada file baru di-upload, simpan file barunya
-      if (file && file.size > 0) {
-        const fileExt = file.name.split('.').pop()
-        const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`
-        const { error: uploadError } = await supabaseAction.storage.from('Produk').upload(fileName, file)
-        
-        if (!uploadError) {
-          const { data: publicUrlData } = supabaseAction.storage.from('Produk').getPublicUrl(fileName)
-          finalUrls.push(publicUrlData.publicUrl)
+  async function updateProduk(form:FormData):Promise<void>{
+    "use server";
+    const db=await adminDb(); // Cek role pada saat request action, bukan cuma saat render
+    const formId=productId(form.get("id"));
+    if(formId!==id) throw new Error("ID produk tidak sesuai dengan halaman edit.");
+    const attrs=productFields(form);
+    const variants=rows(form);
+    const {data:oldProduct,error:readError}=await db.from("products").select("id,gambar_url,gambar_urls").eq("id",id).maybeSingle();
+    if(readError) throw new Error(`Gagal membaca produk lama: ${readError.message}`);
+    if(!oldProduct) throw new Error("Produk tidak ditemukan.");
+    const allowed=new Set<string>((Array.isArray(oldProduct.gambar_urls)?oldProduct.gambar_urls:[]).filter((x):x is string=>typeof x==="string"));
+    if(typeof oldProduct.gambar_url==="string" && oldProduct.gambar_url) allowed.add(oldProduct.gambar_url);
+    const uploads:string[]=[];
+    try{
+      const urls:string[]=[];
+      const colors:string[]=[];
+      for(const variant of variants){
+        let imageUrl:string;
+        if(variant.file){
+          const image=await uploadImage(db,variant.file);
+          uploads.push(image.path);
+          imageUrl=image.url;
+        }else{
+          if(!variant.existing || !allowed.has(variant.existing)) throw new Error("Gambar lama tidak valid. Jangan mengubah URL gambar pada form.");
+          imageUrl=variant.existing;
         }
-      } else if (existingUrl && existingUrl !== '') {
-        // Jika tidak upload file baru, tapi punya URL lama, pertahankan URL lamanya!
-        finalUrls.push(existingUrl)
+        urls.push(imageUrl);
+        colors.push(variant.warna);
       }
-
-      // Tandai warna
-      rawWarnaArray.push(warna !== '' ? warna : '-')
-    }
-
-    const hasRealColor = rawWarnaArray.some(w => w !== '-')
-    const finalWarnaArray = hasRealColor ? rawWarnaArray : []
-    const gambar_url = finalUrls.length > 0 ? finalUrls[0] : ''
-
-    const { error: dbError } = await supabaseAction.from('products')
-      .update({ 
-        nama, deskripsi, harga, stok, 
-        gambar_url, 
-        gambar_urls: finalUrls, 
-        warna: finalWarnaArray, 
-        ukuran: ukuranArray        
-      }).eq('id', productId)
-
-    if (dbError) console.error('Gagal update data:', dbError)
-    
-    revalidatePath('/')
-    revalidatePath('/admin')
-    redirect('/admin')
+      const warna=colors.some(x=>x!=="-")?colors:[];
+      const {data:updated,error:updateError}=await db.from("products").update({...attrs,gambar_url:urls[0]??"",gambar_urls:urls,warna}).eq("id",id).select("id").maybeSingle();
+      if(updateError) throw new Error(`Gagal memperbarui produk: ${updateError.message}`);
+      if(!updated) throw new Error("Produk tidak ditemukan saat menyimpan.");
+    }catch(e){await rollbackImages(db,uploads);throw e;}
+    revalidatePath("/admin");revalidatePath(`/admin/edit/${id}`);revalidatePath("/");
+    redirect("/admin");
   }
 
-  return (
-    <main className="p-8 max-w-3xl mx-auto">
-      <div className="mb-6 flex justify-between items-center">
-        <h1 className="text-3xl font-bold text-gray-800">Edit Produk</h1>
-        <Link href="/admin" className="text-gray-500 hover:text-gray-800 font-medium">Batal & Kembali</Link>
-      </div>
-
-      <div className="bg-white p-6 rounded-lg shadow border">
-        {/* Panggil komponen Form Edit yang baru */}
-        <EditProductForm product={product} updateProduk={updateProduk} />
-      </div>
-    </main>
-  )
+  return <main className="mx-auto max-w-3xl p-6"><div className="mb-5 flex items-center justify-between"><h1 className="text-2xl font-bold">Edit Produk</h1><Link href="/admin" className="text-blue-700 hover:underline">Kembali</Link></div><div className="rounded-xl border bg-white p-5"><EditProductForm product={product} updateProduk={updateProduk}/></div></main>;
 }

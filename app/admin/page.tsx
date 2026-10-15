@@ -3,12 +3,11 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import Link from 'next/link'
-// 1. Import komponen form yang baru kita buat
 import AdminProductForm from '../../components/AdminProductForm' 
 import DeleteButton from '../../components/DeleteButton'
 
 export default async function AdminDashboard() {
- const cookieStore = await cookies()
+const cookieStore = await cookies()
 const supabase = createServerClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -58,8 +57,8 @@ const supabase = createServerClient(
       { cookies: { get(name: string) { return cookieStoreAction.get(name)?.value } } }
     )
 
-    let uploadedUrls: string[] = []
-    let rawWarnaArray: string[] = []
+    const uploadedUrls: string[] = []
+    const rawWarnaArray: string[] = []
 
     // 2. Loop dan Upload Gambar secara paralel dengan Warnanya
     for (let i = 0; i < filesInput.length; i++) {
@@ -149,6 +148,16 @@ const supabase = createServerClient(
           <button className="bg-red-50 text-red-600 px-4 py-2 rounded border hover:bg-red-100">Logout</button>
         </form>
       </div>
+      <div>
+        <Link
+          href="/admin/pesanan"
+          className="rounded-lg bg-blue-600 px-4 py-2 font-bold text-white"
+        >
+          Kelola Pesanan
+        </Link>
+        </div>
+       
+
       
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         

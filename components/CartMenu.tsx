@@ -7,14 +7,13 @@ import Link from 'next/link'
 
 export default function CartMenu() {
   const [isClient, setIsClient] = useState(false)
-  const pathname = usePathname()
   const [isOpen, setIsOpen] = useState(false)
 
   const items = useCartStore((state) => state.items)
   const removeItem = useCartStore((state) => state.removeItem)
   const decreaseItem = useCartStore((state) => state.decreaseItem)
   const addItem = useCartStore((state) => state.addItem)
-
+const pathname = usePathname();
   useEffect(() => {
     setIsClient(true)
   }, [])
@@ -25,7 +24,9 @@ export default function CartMenu() {
 
   const totalHarga = items.reduce((total, item) => total + (item.harga * item.quantity), 0)
   const totalBarang = items.reduce((total, item) => total + item.quantity, 0)
-
+if (pathname === "/checkout") {
+  return null;
+}
   return (
     <>
       {/* Tombol Keranjang Melayang */}

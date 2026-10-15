@@ -1,20 +1,75 @@
-'use client'
+"use client";
 
-import { useState } from 'react'
+import { useState } from "react";
 
-export default function EditProductForm({ product, updateProduk }: { product: any, updateProduk: (data: FormData) => void }) {
-  // Susun data lama dari database agar bisa ditampilkan di form
-  const urls = product.gambar_urls?.length ? product.gambar_urls : (product.gambar_url ? [product.gambar_url] : [])
-  const defaultVariants = urls.map((url: string, i: number) => ({
-    id: Date.now() + i,
-    warna: product.warna?.[i] && product.warna[i] !== '-' ? product.warna[i] : '',
-    existingUrl: url
-  }))
+type Product = {
+  id: number;
+  nama: string;
+  harga: number;
+  stok: number;
+  deskripsi: string;
+  warna: string[] | null;
+  ukuran: string[] | null;
+  gambar_url: string | null;
+  gambar_urls: string[] | null;
+};
 
-  const [variants, setVariants] = useState(defaultVariants.length > 0 ? defaultVariants : [{ id: Date.now(), warna: '', existingUrl: '' }])
+type Props = {
+  product: Product;
+  updateProduk: (data: FormData) => void | Promise<void>;
+};
 
-  const addVariant = () => setVariants([...variants, { id: Date.now(), warna: '', existingUrl: '' }])
-  const removeVariant = (id: number) => setVariants(variants.filter(v => v.id !== id))
+export default function EditProductForm({
+  product,
+  updateProduk,
+}: Props) {
+  const urls =
+    product.gambar_urls?.length
+      ? product.gambar_urls
+      : product.gambar_url
+        ? [product.gambar_url]
+        : [];
+
+  const defaultVariants = urls.map(
+    (url: string, i: number) => ({
+      id: crypto.randomUUID(),
+      warna:
+        product.warna?.[i] &&
+        product.warna[i] !== "-"
+          ? product.warna[i]
+          : "",
+      existingUrl: url,
+    })
+  );
+
+  const [variants, setVariants] = useState(
+    defaultVariants.length > 0
+      ? defaultVariants
+      : [
+          {
+            id: crypto.randomUUID(),
+            warna: "",
+            existingUrl: "",
+          },
+        ]
+  );
+
+  const addVariant = () => {
+    setVariants((previous) => [
+      ...previous,
+      {
+        id: crypto.randomUUID(),
+        warna: "",
+        existingUrl: "",
+      },
+    ]);
+  };
+
+  const removeVariant = (id: string) => {
+    setVariants((previous) =>
+      previous.filter((variant) => variant.id !== id)
+    );
+  };
 
   return (
     <form action={updateProduk} className="flex flex-col gap-4">
@@ -52,7 +107,9 @@ export default function EditProductForm({ product, updateProduk }: { product: an
             
             {/* Input File Baru (Dibuat opsional karena mungkin admin hanya mau edit harga/nama) */}
             <input 
-              name="gambar" type="file" accept="image/*" 
+              name="gambar"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
               className="border p-1.5 rounded text-sm w-full md:w-1/3" 
             />
             

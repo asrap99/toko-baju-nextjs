@@ -1,3 +1,5 @@
+export const dynamic = "force-dynamic";
+
 import { supabase } from '@/lib/supabase'
 import AddToCartButton from '@/components/AddToCartButton'
 import Link from 'next/link'
@@ -26,7 +28,10 @@ export default async function Home() {
             <div className="p-4 flex flex-col flex-grow">
               <h2 className="text-lg font-semibold mb-1 line-clamp-1">{product.nama}</h2>
               <p className="text-gray-500 mb-2 line-clamp-2 text-sm">{product.deskripsi}</p>
-              <p className="text-blue-600 font-bold text-xl mt-auto pb-4">Rp {product.harga.toLocaleString('id-ID')}</p>
+              <p className="text-blue-600 font-bold text-xl mt-auto pb-2">Rp {product.harga.toLocaleString('id-ID')}</p>
+              <p className={`text-sm font-medium mb-3 ${Number(product.stok) > 0 ? 'text-green-700' : 'text-red-600'}`}>
+                {Number(product.stok) > 0 ? `Stok tersedia: ${product.stok}` : 'Stok habis'}
+              </p>
               
               {/* DUA TOMBOL: VIEW DETAIL & TAMBAH KERANJANG */}
               <div className="flex flex-col gap-2">
@@ -39,7 +44,11 @@ export default async function Home() {
                 
                 {/* Tambah MT-0 agar margin top bawaan komponen hilang */}
                 <div className="[&>button]:mt-0"> 
-                  <AddToCartButton product={product} />
+                  {Number(product.stok) > 0 ? (
+                    <AddToCartButton product={product} />
+                  ) : (
+                    <button type="button" disabled className="w-full rounded bg-gray-300 px-4 py-2 font-bold text-gray-600 cursor-not-allowed">Stok Habis</button>
+                  )}
                 </div>
               </div>
               
