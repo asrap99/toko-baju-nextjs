@@ -202,13 +202,17 @@ export default function ProductDetail({
 
   const totalHarga = harga * qty;
 
-  // Produk yang akan diteruskan ke keranjang
-  const productToCart = {
-    ...product,
-    selectedWarna: pilihanWarna,
-    selectedUkuran: pilihanUkuran,
-    quantity: qty,
-  };
+ const productToCart = {
+  ...product,
+  gambar_url: product.gambar_url ?? "",
+  gambar_urls: product.gambar_urls ?? [],
+  warna: product.warna ?? [],
+  ukuran: product.ukuran ?? [],
+  deskripsi: product.deskripsi ?? "",
+  selectedWarna: pilihanWarna,
+  selectedUkuran: pilihanUkuran,
+  quantity: qty,
+};
 
   // ====================================
   // 6. FUNGSI INTERAKSI
@@ -217,7 +221,7 @@ export default function ProductDetail({
   function pilihWarna(warna: string, index: number) {
     setPilihanWarna(warna);
 
-    const gambarWarna = product.gambar_urls?.[index];
+    const gambarWarna = product?.gambar_urls?.[index];
 
     if (gambarWarna) {
       setActiveImage(gambarWarna);
