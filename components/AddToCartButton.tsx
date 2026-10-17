@@ -62,13 +62,26 @@ export default function AddToCartButton({ product, directAdd = false }: { produc
 
   return (
     <>
-      <button onClick={handleInitialClick} className="w-full bg-blue-600 text-white font-bold py-2 px-4 rounded mt-4 hover:bg-blue-700 active:scale-95 transition-transform">
-        Tambah ke Keranjang
+      <button
+        type="button"
+        onClick={handleInitialClick}
+        disabled={product.stok <= 0}
+        aria-label={product.stok > 0 ? "Tambah ke Keranjang" : "Stok Habis"}
+        className="mt-2 w-full min-w-0 rounded-lg bg-blue-600 px-1.5 py-2.5 text-center text-[11px] font-bold leading-tight text-white transition-transform hover:bg-blue-700 active:scale-95 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600 sm:mt-4 sm:px-4 sm:text-sm"
+      >
+        {product.stok <= 0 ? (
+          "Stok Habis"
+        ) : (
+          <>
+            <span className="sm:hidden">+ Keranjang</span>
+            <span className="hidden sm:inline">Tambah ke Keranjang</span>
+          </>
+        )}
       </button>
 
       {isModalOpen && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black bg-opacity-60 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white text-gray-900 shadow-2xl">
             <div className="flex items-center gap-4 p-4 border-b bg-gray-50">
               <img src={activeImage} alt={product.nama} className="w-16 h-16 object-cover rounded-lg border" />
               <div className="flex-1">
@@ -84,7 +97,7 @@ export default function AddToCartButton({ product, directAdd = false }: { produc
                   <p className="text-sm font-semibold mb-2">Pilih Warna:</p>
                   <div className="flex flex-wrap gap-2">
                     {product.warna!.map((w, idx) => (
-                      <button key={w} onClick={() => handleWarnaClick(w, idx)} className={`px-3 py-1.5 border rounded-full text-sm font-medium ${pilihanWarna === w ? 'bg-black text-white' : 'bg-white hover:border-black'}`}>
+                      <button key={w} onClick={() => handleWarnaClick(w, idx)} className={`px-3 py-1.5 border rounded-full text-sm font-medium ${pilihanWarna === w ? 'bg-black text-white' : 'bg-white text-gray-900 hover:border-black'}`}>
                         {w}
                       </button>
                     ))}
@@ -97,7 +110,7 @@ export default function AddToCartButton({ product, directAdd = false }: { produc
                   <p className="text-sm font-semibold mb-2">Pilih Ukuran:</p>
                   <div className="flex flex-wrap gap-2">
                     {product.ukuran!.map((u) => (
-                      <button key={u} onClick={() => setPilihanUkuran(u)} className={`w-10 h-10 border rounded-lg font-bold ${pilihanUkuran === u ? 'bg-black text-white' : 'bg-white hover:border-black'}`}>
+                      <button key={u} onClick={() => setPilihanUkuran(u)} className={`w-10 h-10 border rounded-lg font-bold ${pilihanUkuran === u ? 'bg-black text-white' : 'bg-white text-gray-900 hover:border-black'}`}>
                         {u}
                       </button>
                     ))}

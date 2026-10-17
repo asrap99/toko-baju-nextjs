@@ -8,15 +8,15 @@ export default async function Home() {
   const { data: products } = await supabase.from('products').select('*').order('id', { ascending: false })
 
   return (
-    <main className="p-8 pb-32 bg-gray-50 min-h-screen"> 
-      <h1 className="text-3xl font-bold mb-8 text-center md:text-left">Katalog Baju Terbaru</h1>
+    <main className="min-h-screen bg-gray-50 px-3 py-5 pb-32 text-gray-900 sm:px-5 md:p-8 md:pb-32"> 
+      <h1 className="mb-5 text-center text-xl font-bold text-gray-900 sm:text-2xl md:mb-8 md:text-left md:text-3xl">Katalog Baju Terbaru</h1>
       
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 items-stretch gap-3 md:grid-cols-3 md:gap-6 lg:grid-cols-4">
         {products?.map((product) => (
-          <div key={product.id} className="border rounded-2xl shadow-sm hover:shadow-xl transition-shadow overflow-hidden bg-white flex flex-col">
+          <div key={product.id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-white text-gray-900 shadow-sm transition-shadow hover:shadow-lg md:rounded-2xl">
             
             {/* GAMBAR PRODUK */}
-            <div className="w-full h-64 bg-gray-100 overflow-hidden relative group">
+            <div className="group relative aspect-square w-full overflow-hidden bg-gray-100 md:aspect-auto md:h-64">
               {product.gambar_url ? (
                 <img src={product.gambar_url} alt={product.nama} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
               ) : (
@@ -25,11 +25,11 @@ export default async function Home() {
             </div>
             
             {/* INFO PRODUK */}
-            <div className="p-4 flex flex-col flex-grow">
-              <h2 className="text-lg font-semibold mb-1 line-clamp-1">{product.nama}</h2>
-              <p className="text-gray-500 mb-2 line-clamp-2 text-sm">{product.deskripsi}</p>
-              <p className="text-blue-600 font-bold text-xl mt-auto pb-2">Rp {product.harga.toLocaleString('id-ID')}</p>
-              <p className={`text-sm font-medium mb-3 ${Number(product.stok) > 0 ? 'text-green-700' : 'text-red-600'}`}>
+            <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-3 md:p-4">
+              <h2 className="mb-1 line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-5 text-gray-900 md:min-h-0 md:text-lg">{product.nama}</h2>
+              <p className="mb-2 line-clamp-2 min-h-[2.25rem] text-xs leading-[1.125rem] text-gray-500 md:min-h-0 md:text-sm">{product.deskripsi}</p>
+              <p className="mt-auto pb-1 text-sm font-bold text-blue-600 sm:text-base md:pb-2 md:text-xl">Rp {product.harga.toLocaleString('id-ID')}</p>
+              <p className={`mb-3 text-[11px] font-medium sm:text-xs md:text-sm ${Number(product.stok) > 0 ? 'text-green-700' : 'text-red-600'}`}>
                 {Number(product.stok) > 0 ? `Stok tersedia: ${product.stok}` : 'Stok habis'}
               </p>
               
@@ -37,7 +37,7 @@ export default async function Home() {
               <div className="flex flex-col gap-2">
                 <Link 
                   href={`/produk/${product.id}`} 
-                  className="w-full text-center border-2 border-blue-600 text-blue-600 font-bold py-2 rounded hover:bg-blue-50 transition"
+                  className="flex min-h-10 w-full items-center justify-center rounded-lg border-2 border-blue-600 px-1 py-2 text-center text-xs font-bold leading-tight text-blue-600 transition hover:bg-blue-50 md:text-base"
                 >
                   View Detail
                 </Link>
@@ -47,7 +47,7 @@ export default async function Home() {
                   {Number(product.stok) > 0 ? (
                     <AddToCartButton product={product} />
                   ) : (
-                    <button type="button" disabled className="w-full rounded bg-gray-300 px-4 py-2 font-bold text-gray-600 cursor-not-allowed">Stok Habis</button>
+                    <button type="button" disabled className="w-full min-h-10 rounded-lg bg-gray-300 px-1 py-2 text-xs font-bold text-gray-600 cursor-not-allowed md:text-base">Stok Habis</button>
                   )}
                 </div>
               </div>
