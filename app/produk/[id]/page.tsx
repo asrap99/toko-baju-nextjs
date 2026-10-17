@@ -202,17 +202,17 @@ export default function ProductDetail({
 
   const totalHarga = harga * qty;
 
- const productToCart = {
-  ...product,
-  gambar_url: product.gambar_url ?? "",
-  gambar_urls: product.gambar_urls ?? [],
-  warna: product.warna ?? [],
-  ukuran: product.ukuran ?? [],
-  deskripsi: product.deskripsi ?? "",
-  selectedWarna: pilihanWarna,
-  selectedUkuran: pilihanUkuran,
-  quantity: qty,
-};
+  const productToCart = {
+    ...product,
+    gambar_url: product.gambar_url ?? "",
+    gambar_urls: product.gambar_urls ?? [],
+    warna: product.warna ?? [],
+    ukuran: product.ukuran ?? [],
+    deskripsi: product.deskripsi ?? "",
+    selectedWarna: pilihanWarna,
+    selectedUkuran: pilihanUkuran,
+    quantity: qty,
+  };
 
   // ====================================
   // 6. FUNGSI INTERAKSI
@@ -229,9 +229,7 @@ export default function ProductDetail({
   }
 
   function tambahJumlah() {
-    setQty((previous) =>
-      Math.min(stok, previous + 1)
-    );
+    setQty((previous) => Math.min(stok, previous + 1));
   }
 
   function kurangiJumlah() {
@@ -245,11 +243,11 @@ export default function ProductDetail({
   // ====================================
 
   return (
-    <main className="min-h-screen bg-gray-50 p-6 md:p-12">
+    <main className="min-h-screen bg-gray-50 px-3 py-4 sm:px-5 sm:py-6 md:p-12">
 
       {/* TOMBOL KEMBALI */}
 
-      <div className="max-w-6xl mx-auto mb-6">
+      <div className="max-w-6xl mx-auto mb-3 md:mb-6">
         <Link
           href="/"
           className="text-gray-500 hover:text-blue-600 font-medium"
@@ -258,7 +256,7 @@ export default function ProductDetail({
         </Link>
       </div>
 
-      <div className="max-w-6xl mx-auto bg-white rounded-2xl shadow-lg border overflow-hidden">
+      <div className="max-w-6xl mx-auto bg-white rounded-xl md:rounded-2xl shadow-sm md:shadow-lg border overflow-hidden">
 
         <div className="grid grid-cols-1 md:grid-cols-2">
 
@@ -266,11 +264,11 @@ export default function ProductDetail({
           {/* GALERI PRODUK */}
           {/* ============================= */}
 
-          <div className="flex flex-col p-6">
+          <div className="flex flex-col p-3 sm:p-5 md:p-6">
 
             {/* FOTO UTAMA */}
 
-            <div className="h-[400px] w-full bg-gray-100 rounded-lg overflow-hidden border mb-4">
+            <div className="aspect-square max-h-[340px] sm:max-h-[400px] md:aspect-auto md:h-[400px] md:max-h-none w-full bg-gray-100 rounded-lg overflow-hidden border mb-3 md:mb-4">
               {activeImage ? (
                 <img
                   src={activeImage}
@@ -287,7 +285,7 @@ export default function ProductDetail({
             {/* THUMBNAIL */}
 
             {daftarGambar.length > 1 && (
-              <div className="flex gap-4 overflow-x-auto pb-2">
+              <div className="flex gap-2 md:gap-4 overflow-x-auto pb-1 md:pb-2">
 
                 {daftarGambar.map((img, index) => (
                   <button
@@ -295,7 +293,7 @@ export default function ProductDetail({
                     type="button"
                     onClick={() => setActiveImage(img)}
                     aria-label={`Lihat gambar ${index + 1}`}
-                    className={`w-20 h-20 flex-shrink-0 rounded-md overflow-hidden border-2 transition-all ${
+                    className={`w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 flex-shrink-0 rounded-md overflow-hidden border-2 transition-all ${
                       activeImage === img
                         ? "border-blue-600 shadow-md"
                         : "border-transparent opacity-60 hover:opacity-100"
@@ -318,24 +316,24 @@ export default function ProductDetail({
           {/* INFORMASI PRODUK */}
           {/* ============================= */}
 
-          <div className="p-8 md:p-12 flex flex-col md:border-l">
+          <div className="p-4 sm:p-6 md:p-12 flex flex-col md:border-l">
 
             {/* NAMA PRODUK */}
 
-            <h1 className="text-3xl font-bold mb-2">
+            <h1 className="text-xl sm:text-2xl md:text-3xl font-bold mb-1 md:mb-2 leading-snug text-gray-900">
               {product.nama}
             </h1>
 
             {/* HARGA */}
 
-            <p className="text-3xl text-blue-600 font-extrabold mb-8">
+            <p className="text-xl sm:text-2xl md:text-3xl text-blue-600 font-extrabold mb-5 md:mb-8">
               Rp {harga.toLocaleString("id-ID")}
             </p>
 
             {/* PILIH WARNA */}
 
             {hasWarna && (
-              <div className="mb-6">
+              <div className="mb-4 md:mb-6">
 
                 <h3 className="font-semibold text-gray-700 mb-2">
                   Pilih Warna:{" "}
@@ -344,7 +342,7 @@ export default function ProductDetail({
                   </span>
                 </h3>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5 sm:gap-2">
 
                   {daftarWarna.map((warna, index) => (
                     <button
@@ -352,7 +350,7 @@ export default function ProductDetail({
                       type="button"
                       onClick={() => pilihWarna(warna, index)}
                       aria-pressed={pilihanWarna === warna}
-                      className={`px-4 py-2 border rounded-full text-sm font-medium transition-colors ${
+                      className={`px-3 py-1.5 sm:px-4 sm:py-2 border rounded-full text-xs sm:text-sm font-medium transition-colors ${
                         pilihanWarna === warna
                           ? "bg-black text-white border-black"
                           : "bg-white text-gray-700 border-gray-300 hover:border-black"
@@ -370,7 +368,7 @@ export default function ProductDetail({
             {/* PILIH UKURAN */}
 
             {hasUkuran && (
-              <div className="mb-8">
+              <div className="mb-5 md:mb-8">
 
                 <h3 className="font-semibold text-gray-700 mb-2">
                   Pilih Ukuran:{" "}
@@ -379,7 +377,7 @@ export default function ProductDetail({
                   </span>
                 </h3>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5 sm:gap-2">
 
                   {daftarUkuran.map((ukuran, index) => (
                     <button
@@ -387,7 +385,7 @@ export default function ProductDetail({
                       type="button"
                       onClick={() => setPilihanUkuran(ukuran)}
                       aria-pressed={pilihanUkuran === ukuran}
-                      className={`min-w-12 h-12 px-2 flex items-center justify-center border rounded-lg font-bold transition-colors ${
+                      className={`min-w-10 h-10 sm:min-w-12 sm:h-12 px-2 flex items-center justify-center border rounded-lg font-bold transition-colors ${
                         pilihanUkuran === ukuran
                           ? "bg-black text-white border-black"
                           : "bg-white text-gray-700 border-gray-300 hover:border-black"
@@ -404,12 +402,12 @@ export default function ProductDetail({
 
             {/* DESKRIPSI */}
 
-            <div className="border-t py-6 mb-4">
-              <h3 className="text-lg font-semibold mb-2">
+            <div className="border-t py-4 md:py-6 mb-2 md:mb-4">
+              <h3 className="text-base md:text-lg font-semibold mb-2">
                 Deskripsi Produk
               </h3>
 
-              <p className="text-gray-600 leading-relaxed whitespace-pre-wrap">
+              <p className="text-sm md:text-base text-gray-600 leading-relaxed whitespace-pre-wrap">
                 {product.deskripsi || "Tidak ada deskripsi."}
               </p>
             </div>
@@ -419,7 +417,7 @@ export default function ProductDetail({
             {/* ============================= */}
 
             {stok > 0 && (
-              <div className="flex items-center gap-4 mb-6">
+              <div className="flex items-center gap-3 md:gap-4 mb-4 md:mb-6">
 
                 <span className="font-semibold text-gray-700">
                   Jumlah:
@@ -432,12 +430,12 @@ export default function ProductDetail({
                     onClick={kurangiJumlah}
                     disabled={qty <= 1}
                     aria-label="Kurangi jumlah"
-                    className="px-4 py-2 bg-gray-100 hover:bg-gray-200 disabled:opacity-40 font-bold text-lg"
+                    className="px-3 py-1.5 md:px-4 md:py-2 bg-gray-100 hover:bg-gray-200 disabled:opacity-40 font-bold text-lg"
                   >
                     -
                   </button>
 
-                  <span className="px-6 py-2 font-semibold text-center min-w-16">
+                  <span className="px-4 py-1.5 md:px-6 md:py-2 font-semibold text-center min-w-12 md:min-w-16">
                     {qty}
                   </span>
 
@@ -446,7 +444,7 @@ export default function ProductDetail({
                     onClick={tambahJumlah}
                     disabled={qty >= stok}
                     aria-label="Tambah jumlah"
-                    className="px-4 py-2 bg-gray-100 hover:bg-gray-200 disabled:opacity-40 font-bold text-lg"
+                    className="px-3 py-1.5 md:px-4 md:py-2 bg-gray-100 hover:bg-gray-200 disabled:opacity-40 font-bold text-lg"
                   >
                     +
                   </button>
@@ -459,12 +457,12 @@ export default function ProductDetail({
             {/* TOTAL HARGA */}
 
             {stok > 0 && (
-              <div className="mb-6 bg-blue-50 rounded-lg p-4">
+              <div className="mb-4 md:mb-6 bg-blue-50 rounded-lg p-3 md:p-4">
                 <p className="text-sm text-gray-600">
                   Total Harga
                 </p>
 
-                <p className="text-xl font-bold text-blue-600">
+                <p className="text-lg md:text-xl font-bold text-blue-600">
                   Rp {totalHarga.toLocaleString("id-ID")}
                 </p>
               </div>
@@ -474,7 +472,7 @@ export default function ProductDetail({
             {/* TOMBOL KERANJANG */}
             {/* ============================= */}
 
-            <div className="mt-auto pt-6 border-t">
+            <div className="mt-auto pt-4 md:pt-6 border-t">
 
               {/* INFORMASI STOK */}
 
@@ -499,7 +497,7 @@ export default function ProductDetail({
                 <button
                   type="button"
                   disabled
-                  className="w-full py-3 bg-red-100 text-red-500 font-bold rounded-lg cursor-not-allowed"
+                  className="w-full py-2.5 md:py-3 text-sm md:text-base bg-red-100 text-red-500 font-bold rounded-lg cursor-not-allowed"
                 >
                   Maaf, Stok Habis
                 </button>
@@ -507,7 +505,7 @@ export default function ProductDetail({
                 <button
                   type="button"
                   disabled
-                  className="w-full py-3 bg-gray-200 text-gray-500 font-bold rounded-lg cursor-not-allowed"
+                  className="w-full py-2.5 md:py-3 text-sm md:text-base bg-gray-200 text-gray-500 font-bold rounded-lg cursor-not-allowed"
                 >
                   Pilih Varian Terlebih Dahulu
                 </button>
@@ -520,7 +518,7 @@ export default function ProductDetail({
                 <button
                   type="button"
                   disabled
-                  className="w-full py-3 bg-gray-200 text-gray-500 font-bold rounded-lg cursor-not-allowed"
+                  className="w-full py-2.5 md:py-3 text-sm md:text-base bg-gray-200 text-gray-500 font-bold rounded-lg cursor-not-allowed"
                 >
                   Jumlah Tidak Tersedia
                 </button>

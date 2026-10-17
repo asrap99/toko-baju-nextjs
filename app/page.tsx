@@ -26,15 +26,15 @@ export default async function Home() {
             
             {/* INFO PRODUK */}
             <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-3 md:p-4">
-              <h2 className="mb-1 line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-5 text-gray-900 md:min-h-0 md:text-lg">{product.nama}</h2>
-              <p className="mb-2 line-clamp-2 min-h-[2.25rem] text-xs leading-[1.125rem] text-gray-500 md:min-h-0 md:text-sm">{product.deskripsi}</p>
-              <p className="mt-auto pb-1 text-sm font-bold text-blue-600 sm:text-base md:pb-2 md:text-xl">Rp {product.harga.toLocaleString('id-ID')}</p>
+              <h2 className="mb-1 line-clamp-2 text-sm font-semibold leading-5 text-gray-900 md:text-lg">{product.nama}</h2>
+              <p className="mb-2 line-clamp-2 text-xs leading-[1.125rem] text-gray-500 md:text-sm">{product.deskripsi}</p>
+              <p className="mb-1 text-sm font-bold text-blue-600 sm:text-base md:text-xl">Rp {product.harga.toLocaleString('id-ID')}</p>
               <p className={`mb-3 text-[11px] font-medium sm:text-xs md:text-sm ${Number(product.stok) > 0 ? 'text-green-700' : 'text-red-600'}`}>
                 {Number(product.stok) > 0 ? `Stok tersedia: ${product.stok}` : 'Stok habis'}
               </p>
               
               {/* DUA TOMBOL: VIEW DETAIL & TAMBAH KERANJANG */}
-              <div className="flex flex-col gap-2">
+              <div className="mt-auto flex flex-col gap-2 pt-3">
                 <Link 
                   href={`/produk/${product.id}`} 
                   className="flex min-h-10 w-full items-center justify-center rounded-lg border-2 border-blue-600 px-1 py-2 text-center text-xs font-bold leading-tight text-blue-600 transition hover:bg-blue-50 md:text-base"

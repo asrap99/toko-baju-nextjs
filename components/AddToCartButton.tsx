@@ -14,6 +14,7 @@ export default function AddToCartButton({ product, directAdd = false }: { produc
   const addItem = useCartStore((state) => state.addItem)
   const [animations, setAnimations] = useState<{ id: number; x: number; y: number; img: string }[]>([])
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [showVariantError, setShowVariantError] = useState(false)
   
   // State Varian & Kuantitas
   const [pilihanWarna, setPilihanWarna] = useState<string>('')
@@ -29,6 +30,10 @@ export default function AddToCartButton({ product, directAdd = false }: { produc
   const handleInitialClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     if ((hasWarna || hasUkuran) && !directAdd) {
       setIsModalOpen(true)
+      setShowVariantError(false)
+      setPilihanWarna('')
+      setPilihanUkuran('')
+      setActiveImage(product.gambar_urls?.[0] || product.gambar_url)
       setQty(1) // Reset qty tiap buka modal
     } else {
       executeAddToCart(e, product)
@@ -54,11 +59,22 @@ export default function AddToCartButton({ product, directAdd = false }: { produc
 
   const handleConfirmAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
     if ((hasWarna && !pilihanWarna) || (hasUkuran && !pilihanUkuran)) {
-      alert("Mohon lengkapi pilihan varian!")
+      setShowVariantError(true)
       return
     }
+    setShowVariantError(false)
     executeAddToCart(e, { ...product, selectedWarna: pilihanWarna, selectedUkuran: pilihanUkuran, quantity: qty })
   }
+
+  const warnaBelumDipilih = Boolean(hasWarna && !pilihanWarna)
+  const ukuranBelumDipilih = Boolean(hasUkuran && !pilihanUkuran)
+  const pesanVarian = warnaBelumDipilih && ukuranBelumDipilih
+    ? "Pilih warna dan ukuran terlebih dahulu."
+    : warnaBelumDipilih
+      ? "Pilih warna terlebih dahulu."
+      : ukuranBelumDipilih
+        ? "Pilih ukuran terlebih dahulu."
+        : ""
 
   return (
     <>
@@ -127,6 +143,12 @@ export default function AddToCartButton({ product, directAdd = false }: { produc
                   <button onClick={() => setQty(Math.min(product.stok, qty + 1))} className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 font-bold">+</button>
                 </div>
               </div>
+
+              {showVariantError && pesanVarian && (
+                <p role="alert" aria-live="polite" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+                  {pesanVarian}
+                </p>
+              )}
 
               <button onClick={handleConfirmAdd} className="w-full py-3 rounded-lg font-bold text-white bg-blue-600 hover:bg-blue-700">
                 Konfirmasi ({qty} barang)
