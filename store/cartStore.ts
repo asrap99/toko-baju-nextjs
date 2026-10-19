@@ -2,16 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
 export type CartItem = {
-  id: number
-  nama: string
-  harga: number
-  gambar_url: string
-  gambar_urls?: string[]
-  warna?: string[]
-  ukuran?: string[]
-  quantity: number
-  selectedWarna?: string
-  selectedUkuran?: string
+  id: number, nama: string, harga: number, gambar_url: string, gambar_urls?: string[], warna?: string[], ukuran?: string[], quantity: number, selectedWarna?: string, selectedUkuran?: string
 }
 
 type CartState = {
@@ -34,9 +25,16 @@ export const useCartStore = create<CartState>()(
         )
 
         if (existingItemIndex !== -1) {
-          const newItems = [...state.items]
-          newItems[existingItemIndex].quantity += qtyToAdd
-          return { items: newItems }
+          return {
+            items: state.items.map((existingItem, index) =>
+              index === existingItemIndex
+                ? {
+                    ...existingItem,
+                    quantity: existingItem.quantity + qtyToAdd,
+                  }
+                : existingItem
+            ),
+          };
         }
 
         return { items: [...state.items, { ...item, quantity: qtyToAdd }] }

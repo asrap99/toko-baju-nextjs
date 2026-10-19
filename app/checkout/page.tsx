@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useCartStore } from "../../store/cartStore";
 import AddressSelector, { type AddressData } from "../../components/AddressSelector";
@@ -82,9 +82,17 @@ async function findVillage(a: AddressData, signal: AbortSignal): Promise<Area | 
   return best ? { position: best.position, placeId: best.feature.properties?.place_id ? String(best.feature.properties.place_id) : null, label: label(best.feature) } : null;
 }
 
+// Digunakan untuk memastikan Zustand persist dibaca setelah halaman aktif di browser.
+// Tidak perlu membuat state mounted lalu mengubahnya melalui useEffect.
+const subscribeToBrowser = () => () => {};
+
 export default function CheckoutPage() {
   const { items, clearCart } = useCartStore();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    subscribeToBrowser,
+    () => true,  // Browser: komponen boleh menampilkan data keranjang
+    () => false, // Server: tunggu agar tidak terjadi hydration mismatch
+  );
   const [nama, setNama] = useState("");
   const [noHp, setNoHp] = useState("");
   const [address, setAddress] = useState<AddressData | null>(null);
@@ -107,7 +115,6 @@ export default function CheckoutPage() {
   const [savingOrder, setSavingOrder] = useState(false);
   const requestIdRef = useRef<string | null>(null);
   const routeSeq = useRef(0);
-  useEffect(() => { setMounted(true); }, []);
 
   function resetRoute() {
     routeSeq.current++;
@@ -116,65 +123,146 @@ export default function CheckoutPage() {
   function resetLocation() {
     setCustomerPos(null); setLocationStatus(""); resetRoute();
   }
+  // Dipanggil ketika pembeli mengubah kabupaten/kecamatan/kelurahan.
+  // Reset dilakukan dalam event handler, bukan langsung di dalam useEffect.
   function onRegionChanged(next: AddressData | null) {
-    setAddress(next); setArea(null); setAlamat(""); setDetail("");
-    setSelectedSuggestion(false); setManualAddress(false); setSuggestions([]); setMapCenter(STORE); resetLocation();
+    setAddress(next);
+    setArea(null);
+    setAreaBusy(Boolean(next));
+    setAlamat("");
+    setDetail("");
+    setSelectedSuggestion(false);
+    setManualAddress(false);
+    setSuggestions([]);
+    setSuggestBusy(false);
+    setMapCenter(STORE);
+    resetLocation();
   }
 
+  // Efek 1: mengambil koordinat kelurahan dari layanan geocode.
+  // setState dilakukan setelah hasil async tersedia (bukan pada awal effect).
   useEffect(() => {
-    if (!address) { setArea(null); setAreaBusy(false); return; }
+    if (!address) return;
+
     const controller = new AbortController();
-    setAreaBusy(true); setArea(null);
-    void findVillage(address, controller.signal).then((found) => {
-      if (controller.signal.aborted) return;
-      setArea(found);
-      if (found) { setMapCenter(found.position); setLocationStatus(`Peta telah diarahkan ke wilayah ${address.villageName}. Lengkapi alamat lalu tentukan titik rumah.`); }
-      else setLocationStatus("Koordinat kelurahan belum ditemukan. Alamat tetap dapat diketik; gunakan pencarian atau pilih titik secara manual pada peta.");
-    }).finally(() => { if (!controller.signal.aborted) setAreaBusy(false); });
+
+    void findVillage(address, controller.signal)
+      .then((found) => {
+        if (controller.signal.aborted) return;
+
+        setArea(found);
+        if (found) {
+          setMapCenter(found.position);
+          setLocationStatus(
+            `Peta telah diarahkan ke wilayah ${address.villageName}. Lengkapi alamat lalu tentukan titik rumah.`,
+          );
+        } else {
+          setLocationStatus(
+            "Koordinat kelurahan belum ditemukan. Alamat tetap dapat diketik; gunakan pencarian atau pilih titik secara manual pada peta.",
+          );
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          console.error("Gagal mencari kelurahan:", error);
+          setLocationStatus("Gagal mencari koordinat wilayah. Gunakan alamat dan titik peta manual.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAreaBusy(false);
+      });
+
     return () => controller.abort();
   }, [address]);
 
+  // Daftar saran tidak ditampilkan saat alamat terlalu pendek atau sudah dipilih.
+  // Derived state ini menggantikan setSuggestions([]) di awal useEffect.
+  const canSearchSuggestions =
+    Boolean(address) && !selectedSuggestion && alamat.trim().length >= 3;
+  const visibleSuggestions = canSearchSuggestions ? suggestions : [];
+  const isSearchingSuggestions = canSearchSuggestions && suggestBusy;
+
+  // Efek 2: mencari saran alamat setelah pengguna berhenti mengetik 450 ms.
+  // AbortController mencegah respons lama mengganti hasil pencarian terbaru.
   useEffect(() => {
-    if (!address || selectedSuggestion || alamat.trim().length < 3) {
-      setSuggestions([]); setSuggestBusy(false); return;
-    }
+    if (!address || !canSearchSuggestions) return;
+
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setSuggestBusy(true);
+
       try {
         const raw = alamat.trim();
         const villageQuery = `${raw}, ${address.villageName}, ${address.districtName}, ${address.regencyName}, Sulawesi Selatan`;
         const districtQuery = `${raw}, ${address.districtName}, ${address.regencyName}, Sulawesi Selatan`;
-        // Gabungkan autocomplete, geocode search dan query yang lebih pendek.
-        // Pencarian luas tetap disaring berdasarkan data wilayah, bukan ditampilkan begitu saja.
+
+        // Gunakan beberapa pencarian, lalu saring sesuai wilayah terpilih.
         const candidates = await Promise.allSettled([
-          geo({ endpoint: "autocomplete", text: villageQuery, filter: area?.placeId ? `place:${area.placeId}` : "countrycode:id", bias: area?.position, limit: 20, signal: controller.signal }),
-          geo({ endpoint: "search", text: villageQuery, filter: "countrycode:id", bias: area?.position, limit: 20, signal: controller.signal }),
-          geo({ endpoint: "autocomplete", text: districtQuery, filter: "countrycode:id", bias: area?.position, limit: 20, signal: controller.signal }),
+          geo({
+            endpoint: "autocomplete",
+            text: villageQuery,
+            filter: area?.placeId ? `place:${area.placeId}` : "countrycode:id",
+            bias: area?.position,
+            limit: 20,
+            signal: controller.signal,
+          }),
+          geo({
+            endpoint: "search",
+            text: villageQuery,
+            filter: "countrycode:id",
+            bias: area?.position,
+            limit: 20,
+            signal: controller.signal,
+          }),
+          geo({
+            endpoint: "autocomplete",
+            text: districtQuery,
+            filter: "countrycode:id",
+            bias: area?.position,
+            limit: 20,
+            signal: controller.signal,
+          }),
         ]);
+
         if (controller.signal.aborted) return;
+
         const unique = new Map<string, Feature>();
         for (const result of candidates) {
           if (result.status !== "fulfilled") continue;
+
           for (const feature of result.value) {
-            if (!pos(feature)) continue;
+            const point = pos(feature);
+            if (!point) continue;
+
             const inVillage = matches(feature, address);
-            const props = feature.properties ?? {};
-            const inPlace = !!area?.placeId && String(props.place_id ?? "") === area.placeId;
-            // Hanya tampilkan saran terverifikasi; bila Geoapify tidak mencantumkan
-            // kelurahan, pengguna dapat memasukkan alamat manual dan mengatur pin.
+            const inPlace = Boolean(
+              area?.placeId && String(feature.properties?.place_id ?? "") === area.placeId,
+            );
+
+            // Jangan tampilkan tempat di luar wilayah yang dipilih.
             if (!inVillage && !inPlace) continue;
-            const key = `${norm(label(feature))}|${pos(feature)!.lat.toFixed(5)}|${pos(feature)!.lng.toFixed(5)}`;
+
+            const key = `${norm(label(feature))}|${point.lat.toFixed(5)}|${point.lng.toFixed(5)}`;
             if (!unique.has(key)) unique.set(key, feature);
           }
         }
+
         setSuggestions([...unique.values()].slice(0, 20));
-      } catch (e) {
-        if (!controller.signal.aborted) { console.error("Saran alamat:", e); setSuggestions([]); }
-      } finally { if (!controller.signal.aborted) setSuggestBusy(false); }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error("Saran alamat:", error);
+          setSuggestions([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) setSuggestBusy(false);
+      }
     }, 450);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [address, area, alamat, selectedSuggestion]);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [address, area, alamat, canSearchSuggestions]);
 
   async function calculateRoute(p: Position) {
     resetRoute();
@@ -209,20 +297,30 @@ export default function CheckoutPage() {
     applyPosition(p, "Titik dipilih secara manual. Pastikan pin masih dalam kelurahan yang dipilih.");
   }
   function onTyped(value: string) {
-    setAlamat(value); setSelectedSuggestion(false); setManualAddress(false); resetLocation();
+    setAlamat(value);
+    setSelectedSuggestion(false);
+    setManualAddress(false);
+    setSuggestions([]);
+    setSuggestBusy(false);
+    resetLocation();
   }
   function pickSuggestion(f: Feature) {
     if (!address) return;
     const p = pos(f);
     if (!p) return;
     if (!area?.placeId && !matches(f, address)) return;
-    setAlamat(label(f)); setSelectedSuggestion(true); setManualAddress(false); setSuggestions([]);
+    setAlamat(label(f));
+    setSelectedSuggestion(true);
+    setManualAddress(false);
+    setSuggestions([]);
+    setSuggestBusy(false);
     applyPosition(p, "Alamat dipilih dari saran lokasi. Periksa dan geser pin bila perlu.");
   }
   function acceptManualAddress() {
     if (!address || !alamat.trim()) return;
     setSelectedSuggestion(true);
     setSuggestions([]);
+    setSuggestBusy(false);
     setManualAddress(true);
     resetRoute();
     // Alamat teks tetap digunakan; lokasi dari kelurahan hanyalah estimasi awal.
@@ -239,7 +337,7 @@ export default function CheckoutPage() {
 
   // Ongkir dihitung hanya atas permintaan setelah data pengiriman lengkap.
   const deliveryComplete = nama.trim().length >= 3 && noHp.length >= 10 && noHp.length <= 15 &&
-    !!address && alamat.trim().length > 0 && !!(customerPos || area?.position) && !suggestBusy;
+    !!address && alamat.trim().length > 0 && !!(customerPos || area?.position) && !isSearchingSuggestions;
   async function confirmShipping() {
     if (!deliveryComplete) {
       alert("Lengkapi nama, WhatsApp, wilayah, dan alamat. Jika titik wilayah tidak ditemukan, tentukan pin pada peta.");
@@ -369,10 +467,10 @@ export default function CheckoutPage() {
               </div>
               <p className="mt-2 text-xs text-gray-500">Pilih salah satu saran yang cocok. Jika tidak ditemukan, ketik alamat sendiri lalu klik ikon centang di ujung kolom.</p>
               {manualAddress && <p className="mt-2 text-sm text-green-700">Alamat manual telah dipakai. Pastikan alamat dan wilayah benar sebelum menyimpan.</p>}
-              {suggestBusy && <p className="mt-2 text-xs text-blue-600">Mencari saran alamat, jalan, dan tempat…</p>}
-              {suggestions.length > 0 && (
+              {isSearchingSuggestions && <p className="mt-2 text-xs text-blue-600">Mencari saran alamat, jalan, dan tempat…</p>}
+              {visibleSuggestions.length > 0 && (
                 <div className="mt-2 max-h-64 overflow-y-auto rounded-lg border">
-                  {suggestions.map((s, i) => (
+                  {visibleSuggestions.map((s, i) => (
                     <button type="button" key={`${label(s)}-${i}`} onClick={() => pickSuggestion(s)} className="block w-full border-b p-3 text-left text-sm hover:bg-blue-50">
                       {label(s)}
                     </button>
@@ -404,9 +502,53 @@ export default function CheckoutPage() {
               {shipping > 0 && <p className="mt-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">Alamat tersimpan untuk checkout ini · Jarak: {distance.toFixed(1)} km · Ongkir: {rp(shipping)}</p>}
             </div>
             <div className={sectionClass}>
-              <h2 className="mb-3 font-bold text-blue-700">6. Metode Pembayaran</h2>
-              <label className={`mb-3 flex gap-3 rounded-xl border p-4 ${payment === "cod" ? "border-green-500 bg-green-50" : ""}`}><input type="radio" name="payment" checked={payment === "cod"} onChange={() => setPayment("cod")} /><span><strong>COD</strong><br /><small>Pembayaran saat pesanan diterima.</small></span></label>
-              <div className="rounded-xl border p-4"><p className="mb-3 font-bold">Transfer Bank</p><div className="space-y-2"><label className="flex cursor-pointer gap-3"><input type="radio" name="payment" checked={payment === "bsi"} onChange={() => setPayment("bsi")} /> BSI — Bank Syariah Indonesia</label><label className="flex cursor-pointer gap-3"><input type="radio" name="payment" checked={payment === "bni"} onChange={() => setPayment("bni")} /> BNI — Bank Negara Indonesia</label></div>{(payment === "bsi" || payment === "bni") && <p className="mt-3 rounded-lg bg-yellow-50 p-3 text-sm text-yellow-800">Nomor rekening akan diberikan admin melalui WhatsApp setelah pesanan diproses.</p>}</div>
+              <h2 className="mb-3 font-bold text-blue-700">5. Metode Pembayaran</h2>
+              <label
+                className={`mb-3 flex gap-3 rounded-xl border p-4 ${
+                  payment === "cod" ? "border-green-500 bg-green-50" : ""
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="payment"
+                  checked={payment === "cod"}
+                  onChange={() => setPayment("cod")}
+                />
+                <span>
+                  <strong>COD</strong>
+                  <br />
+                  <small>Pembayaran saat pesanan diterima.</small>
+                </span>
+              </label>
+
+              <div className="rounded-xl border p-4">
+                <p className="mb-3 font-bold">Transfer Bank</p>
+                <div className="space-y-2">
+                  <label className="flex cursor-pointer gap-3">
+                    <input
+                      type="radio"
+                      name="payment"
+                      checked={payment === "bsi"}
+                      onChange={() => setPayment("bsi")}
+                    />
+                    BSI — Bank Syariah Indonesia
+                  </label>
+                  <label className="flex cursor-pointer gap-3">
+                    <input
+                      type="radio"
+                      name="payment"
+                      checked={payment === "bni"}
+                      onChange={() => setPayment("bni")}
+                    />
+                    BNI — Bank Negara Indonesia
+                  </label>
+                </div>
+                {(payment === "bsi" || payment === "bni") && (
+                  <p className="mt-3 rounded-lg bg-yellow-50 p-3 text-sm text-yellow-800">
+                    Nomor rekening akan diberikan admin melalui WhatsApp setelah pesanan diproses.
+                  </p>
+                )}
+              </div>
 
 
             </div>
@@ -414,15 +556,64 @@ export default function CheckoutPage() {
         </section>
         <aside className="h-fit rounded-2xl border bg-white p-5 shadow-sm lg:sticky lg:top-6">
           <h2 className="mb-4 border-b pb-3 text-xl font-bold">Ringkasan Pesanan</h2>
-          <div className="mb-5 max-h-80 space-y-4 overflow-y-auto">{items.map((item) => <div key={`${item.id}-${item.selectedWarna}-${item.selectedUkuran}`} className="flex gap-3 text-sm"><div className="min-w-0 flex-1"><strong>{item.nama}</strong><p className="text-gray-500">{item.quantity} x {rp(item.harga)} {item.selectedWarna || ""} {item.selectedUkuran || ""}</p></div><strong>{rp(item.harga * item.quantity)}</strong></div>)}</div>
-          <div className="space-y-3 border-t pt-4 text-sm"><div className="flex justify-between"><span>Barang</span><b>{rp(subtotal)}</b></div><div className="flex justify-between"><span>Jarak Jalan</span><b>{distance ? `${distance.toFixed(1)} km` : "-"}</b></div><div className="flex justify-between"><span>Ongkir</span><b>{shipping ? rp(shipping) : "Belum dihitung"}</b></div><div className="flex justify-between"><span>Pembayaran</span><b>{payment === "cod" ? "COD" : payment ? `Transfer ${payment.toUpperCase()}` : "-"}</b></div><div className="flex justify-between border-t pt-4 text-lg font-bold"><span>Total Bayar</span><span className="text-blue-600">{shipping ? rp(grandTotal) : "Menunggu ongkir"}</span></div></div>
-              <div className="mt-5 rounded-lg border border-blue-200 bg-blue-50 p-4"><p className="font-semibold text-blue-900">Pesanan WhatsApp dibuat otomatis</p><p className="mt-1 text-sm text-blue-800">Pesan memuat rincian produk, alamat, ongkir, peta, dan metode pembayaran. Mohon jangan mengubah isi pesan otomatis sebelum dikirim kepada admin.</p></div>
+          {/* Produk yang akan dibeli */}
+          <div className="mb-5 max-h-80 space-y-4 overflow-y-auto">
+            {items.map((item) => (
+              <div
+                key={`${item.id}-${item.selectedWarna}-${item.selectedUkuran}`}
+                className="flex gap-3 text-sm"
+              >
+                <div className="min-w-0 flex-1">
+                  <strong>{item.nama}</strong>
+                  <p className="text-gray-500">
+                    {item.quantity} x {rp(item.harga)} {item.selectedWarna || ""}{" "}
+                    {item.selectedUkuran || ""}
+                  </p>
+                </div>
+                <strong>{rp(item.harga * item.quantity)}</strong>
+              </div>
+            ))}
+          </div>
+
+          {/* Ongkir dihitung dari hasil Mapbox setelah menekan Simpan Alamat */}
+          <div className="space-y-3 border-t pt-4 text-sm">
+            <div className="flex justify-between">
+              <span>Barang</span>
+              <b>{rp(subtotal)}</b>
+            </div>
+            <div className="flex justify-between">
+              <span>Jarak Jalan</span>
+              <b>{distance ? `${distance.toFixed(1)} km` : "-"}</b>
+            </div>
+            <div className="flex justify-between">
+              <span>Ongkir</span>
+              <b>{shipping ? rp(shipping) : "Belum dihitung"}</b>
+            </div>
+            <div className="flex justify-between">
+              <span>Pembayaran</span>
+              <b>{payment === "cod" ? "COD" : payment ? `Transfer ${payment.toUpperCase()}` : "-"}</b>
+            </div>
+            <div className="flex justify-between border-t pt-4 text-lg font-bold">
+              <span>Total Bayar</span>
+              <span className="text-blue-600">
+                {shipping ? rp(grandTotal) : "Menunggu ongkir"}
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-5 rounded-lg border border-blue-200 bg-blue-50 p-4">
+            <p className="font-semibold text-blue-900">Pesanan WhatsApp dibuat otomatis</p>
+            <p className="mt-1 text-sm text-blue-800">
+              Pesan memuat rincian produk, alamat, ongkir, peta, dan metode pembayaran.
+              Mohon jangan mengubah isi pesan otomatis sebelum dikirim kepada admin.
+            </p>
+          </div>
           <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-xl border bg-gray-50 p-4 text-sm">
             <input className="mt-1" type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
             <span>Saya telah membaca dan menyetujui ketentuan pemesanan, metode pembayaran, serta ketentuan pesan WhatsApp di atas.</span>
           </label>
           <button type="submit" form="checkout-form" disabled={!deliveryComplete || !shipping || routeBusy || savingOrder || !payment || !agreed} className="mt-6 w-full rounded-xl bg-green-600 p-4 font-bold text-white disabled:cursor-not-allowed disabled:bg-gray-400">{savingOrder ? "Menyimpan pesanan…" : routeBusy ? "Menyimpan alamat…" : "Selesaikan & Kirim WA"}</button>
-          <p className="mt-2 text-center text-xs text-gray-500">Keranjang tetap tersimpan hingga pengiriman WhatsApp benar-benar selesai.</p>
+          <p className="mt-2 text-center text-xs text-gray-500">Keranjang dikosongkan setelah pesanan berhasil disimpan dan WhatsApp dibuka.</p>
         </aside>
       </div>
     </main>
